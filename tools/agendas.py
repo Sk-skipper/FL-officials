@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -35,11 +36,12 @@ from urllib.parse import quote
 import requests
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-from collector.scrapers.registry import user_agent  # noqa: E402
 
 DATA = ROOT / "data"
 API = "https://webapi.legistar.com/v1"
+# Legistar's API CDN answers 403 to any User-Agent containing a web address,
+# so this one carries the name and purpose without the URL.
+LEGISTAR_UA = "FloridaOfficialsDirectoryBot/1.0 (FL-officials; public records collector)"
 
 # Which Legistar body is each commission. `body` is matched against the body names the API lists;
 # `since` is how far back the history goes (Broward's Legistar records start in August 2019).
@@ -62,16 +64,25 @@ class Legistar:
         self.client = client
         self.pause = pause
         self.session = session or requests.Session()
-        self.session.headers.update({"User-Agent": user_agent(), "Accept": "application/json"})
+        self.session.headers.update({"User-Agent": LEGISTAR_UA, "Accept": "application/json"})
 
     def get(self, path: str, query: str = "") -> list | dict:
+        # Some governments require an API token from their clerk: set LEGISTAR_TOKEN_<CLIENT> (e.g.
+        # LEGISTAR_TOKEN_BROWARD) or LEGISTAR_TOKEN, locally or as a GitHub Actions secret.
+        token = os.environ.get(f"LEGISTAR_TOKEN_{self.client.upper()}") or os.environ.get("LEGISTAR_TOKEN", "")
+        if token:
+            query = f"{query}&token={quote(token)}" if query else f"token={quote(token)}"
         url = f"{API}/{self.client}/{path}" + (f"?{query}" if query else "")
         for attempt in range(3):
             response = self.session.get(url, timeout=45)
             if response.status_code in (429, 500, 502, 503, 504) and attempt < 2:
                 time.sleep(3 * (attempt + 1))
                 continue
-            response.raise_for_status()
+            if response.status_code in (401, 403):  # not retried: asking again won't change the answer
+                how = "a token is set" if token else f"no token is set (LEGISTAR_TOKEN_{self.client.upper()})"
+                raise PermissionError(f"Legistar refused access ({response.status_code}) for {self.client}/{path}; {how}")
+            if not response.ok:  # never print the token: report the path, not the full address
+                raise requests.HTTPError(f"Legistar answered {response.status_code} for {self.client}/{path}")
             time.sleep(self.pause)
             return response.json()
         return []

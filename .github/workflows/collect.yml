@@ -62,6 +62,9 @@ jobs:
         continue-on-error: true
         env:
           SCRAPER_CONTACT: ${{ vars.SCRAPER_CONTACT }}
+          # API tokens, if the county or city requires one (Settings > Secrets and variables > Actions)
+          LEGISTAR_TOKEN_BROWARD: ${{ secrets.LEGISTAR_TOKEN_BROWARD }}
+          LEGISTAR_TOKEN_FORTLAUDERDALE: ${{ secrets.LEGISTAR_TOKEN_FORTLAUDERDALE }}
         timeout-minutes: 20
         # Each run also adds older meetings for about 12 minutes, so the full history fills in over a week or two.
         run: python tools/agendas.py --backfill 400 --minutes 12

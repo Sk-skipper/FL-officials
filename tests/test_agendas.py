@@ -92,3 +92,39 @@ def test_reuses_finished_meetings_and_limits_backfill(tmp_path):
 def test_long_titles_are_shortened():
     text = agendas._clean("word " * 200, 50)
     assert len(text) <= 50 and text.endswith("…")
+
+
+class FakeResponse:
+    def __init__(self, status, payload=None):
+        self.status_code, self._payload, self.ok, self.text = status, payload, 200 <= status < 300, ""
+
+    def json(self):
+        return self._payload
+
+
+class FakeSession:
+    def __init__(self, response):
+        self.headers, self.urls, self.response = {}, [], response
+
+    def get(self, url, timeout):
+        self.urls.append(url)
+        return self.response
+
+
+def test_legistar_session_headers_token_and_refusal(monkeypatch):
+    import pytest
+    monkeypatch.setenv("LEGISTAR_TOKEN_BROWARD", "s3cret")
+    session = FakeSession(FakeResponse(200, []))
+    api = agendas.Legistar("broward", session, pause=0)
+    api.get("bodies")
+    assert session.headers["User-Agent"] == agendas.LEGISTAR_UA and "http" not in agendas.LEGISTAR_UA
+    assert session.headers["Accept"] == "application/json"
+    assert session.urls[0].endswith("/broward/bodies?token=s3cret")
+    refused = agendas.Legistar("broward", FakeSession(FakeResponse(403)), pause=0)
+    with pytest.raises(PermissionError) as error:
+        refused.get("events", "$top=1")
+    assert "403" in str(error.value) and "s3cret" not in str(error.value)
+    assert len(refused.session.urls) == 1  # a 403 is not retried
+    monkeypatch.delenv("LEGISTAR_TOKEN_BROWARD")
+    with pytest.raises(PermissionError, match="no token is set"):
+        agendas.Legistar("broward", FakeSession(FakeResponse(403)), pause=0).get("bodies")
