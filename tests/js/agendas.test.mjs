@@ -57,3 +57,58 @@ test("counts unanimous items from the roll call", () => {
   assert.deepEqual(vote(meeting(undefined)), ["Unanimous"]);
   assert.deepEqual(vote(meeting({ "Nan H. Rich": "Present" }), { unanimous: false }), []);
 });
+
+import { annotateVote, districtsIn, itemPassed, rollCall, sortVoteRows, tallyRoll, voteStats, votesCsv } from "../../site/assets/lib.js";
+
+const history = [
+  { id: 1, date: "2026-11-10", attendance: { "Nan H. Rich": "Present", "Mark D. Bogen": "Present", "Steve Geller": "Absent" }, items: [
+    { number: "1", file: "26-1", title: "Lease (Commission District 1)", type: "Consent Item", result: "Pass", unanimous: true },
+    { number: "2", file: "26-2", title: "Zoning", type: "Ordinance", result: "Pass", votes: { "Nan H. Rich": "No", "Mark D. Bogen": "Yes", "Steve Geller": "Yes" } },
+    { number: "3", file: "26-3", title: "Bond", type: "Ordinance", result: "Failed", votes: { "Nan H. Rich": "Yes", "Mark D. Bogen": "No", "Steve Geller": "No" }, mover: "Nan H. Rich" },
+  ] },
+  { id: 2, date: "2026-12-01", attendance: { "Nan H. Rich": "Absent", "Mark D. Bogen": "Present" }, items: [
+    { number: "1", file: "26-9", title: "Grant", type: "Regular", result: "Pass", unanimous: true },
+  ] },
+];
+
+test("builds a roll call, from names or from attendance for unanimous items", () => {
+  assert.deepEqual(rollCall(history[0], history[0].items[0]).map((v) => [v.name, v.vote, v.derived]),
+    [["Nan H. Rich", "Yes", true], ["Mark D. Bogen", "Yes", true], ["Steve Geller", "Absent", true]]);
+  const t = tallyRoll(rollCall(history[0], history[0].items[1]));
+  assert.equal(t.yes, 2); assert.equal(t.no, 1); assert.ok(t.contested); assert.equal(t.majority, "yes");
+});
+
+test("reads results and districts", () => {
+  assert.equal(itemPassed({ result: "Pass" }), true);
+  assert.equal(itemPassed({ result: "Failed" }), false);
+  assert.equal(itemPassed({ result: "" }), null);
+  assert.deepEqual(districtsIn("Something (Commission District 8)"), ["8"]);
+  assert.deepEqual(districtsIn("Commission Districts 1, 2, 3 and 4"), ["1", "2", "3", "4"]);
+  assert.deepEqual(districtsIn("No district here"), []);
+});
+
+test("summarises a voting record", () => {
+  const s = voteStats(history, rich);
+  assert.equal(s.total, 4); // unanimous yes, no, yes, absent
+  assert.equal(s.kinds.unanimous, 1);
+  assert.equal(s.kinds.no, 1);
+  assert.equal(s.kinds.absent, 1);
+  assert.equal(s.attendance.present, 1); assert.equal(s.attendance.absent, 1);
+  assert.equal(s.dissents.length, 2); // lost both contested votes
+  assert.equal(s.lone, 2);
+  assert.equal(s.motions.moved, 1);
+  assert.equal(s.failedTheyBacked, 1);
+  assert.deepEqual(s.alignment.map((p) => [p.name, p.agree, p.total]), [["Mark D. Bogen", 0, 2], ["Steve Geller", 0, 2]]);
+  assert.equal(s.types[0][0], "Ordinance");
+});
+
+test("sorts votes and exports CSV", () => {
+  const rows = voteStats(history, rich).rows;
+  assert.equal(sortVoteRows(rows, "newest")[0].meeting.id, 2);
+  assert.equal(sortVoteRows(rows, "oldest")[0].item.file, "26-1");
+  assert.ok(sortVoteRows(rows, "closest")[0].tally.contested);
+  const csv = votesCsv(rows);
+  assert.match(csv.split("\n")[0], /^date,agenda_number/);
+  assert.equal(csv.trim().split("\n").length, rows.length + 1);
+  assert.equal(annotateVote(rows[0]), rows[0]);
+});

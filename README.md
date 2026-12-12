@@ -239,7 +239,10 @@ Tests: `python -m pytest` and `node --test tests/js/*.test.mjs`.
 ## Commission agendas and votes
 
 Profiles of Broward County commissioners and Fort Lauderdale city commissioners show upcoming agendas,
-recent meetings and how each member voted, read from each government's Legistar system.
+recent meetings and how each member voted, read from each government's Legistar system. Their **Votes** tab
+has the whole record: totals, attendance, how often they vote with the majority, which colleagues they vote
+with most, every item with its full roll call (each name links to that member's profile), filters, sorting
+and a CSV download.
 `python3 tools/agendas.py` writes `data/agendas.json` and the full history in `data/agendas/` (the daily
 *Collect officials* run does this too, adding older meetings a few at a time until the history is complete;
 `python3 tools/agendas.py --backfill 100000` fetches all of it at once),

@@ -35,7 +35,8 @@ class FakeApi:
                 {"EventItemId": 200, "EventItemAgendaSequence": 1, "EventItemTitle": "CONSENT AGENDA"},
                 {"EventItemId": 201, "EventItemAgendaSequence": 2, "EventItemAgendaNumber": "1", "EventItemMatterFile": "26-100",
                  "EventItemTitle": "MOTION TO APPROVE   a lease", "EventItemPassedFlagName": "Pass", "EventItemActionName": "approved",
-                 "EventItemMover": "Ana Rivera", "EventItemSeconder": "Ben Cole", "EventItemTally": "8-1"},
+                 "EventItemMover": "Ana Rivera", "EventItemSeconder": "Ben Cole", "EventItemTally": "8-1",
+                 "EventItemMatterId": 777, "EventItemMatterType": "Resolution", "EventItemActionText": "  Approved as amended. "},
                 {"EventItemId": 202, "EventItemAgendaSequence": 3, "EventItemMatterFile": "26-101", "EventItemTitle": "Consent item",
                  "EventItemPassedFlagName": "Pass", "EventItemConsent": 1, "EventItemTally": "9-0"},
             ]
@@ -67,6 +68,8 @@ def test_collects_meetings_items_attendance_and_votes(tmp_path):
     assert lease["title"] == "MOTION TO APPROVE a lease"
     assert lease["votes"] == {"Ana Rivera": "Yes", "Ben Cole": "No"}
     assert "unanimous" not in lease and consent["unanimous"] is True
+    assert lease["url"] == "https://test.legistar.com/gateway.aspx?m=l&id=/matter.aspx?key=777"
+    assert lease["type"] == "Resolution" and lease["action_text"] == "Approved as amended."
     assert out["meetings"][2]["items"][0]["unanimous"] is True  # "unanimously carried"
     assert "eventitems/301/votes" not in api.calls  # no votes are asked for a meeting that hasn't happened
     assert out["history"] == [{"year": "2026", "meetings": 1, "items": 2}, {"year": "2021", "meetings": 1, "items": 1}]

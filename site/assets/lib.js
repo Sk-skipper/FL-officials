@@ -594,3 +594,140 @@ export function voteKind(value) {
   if (/unanimous/.test(v)) return "unanimous";
   return v ? "other" : "";
 }
+
+const PRESENT_VALUE = /^(present|here|yes|attend)/i;
+
+/** Did the item pass? true / false, or null when the minutes record no outcome. */
+export function itemPassed(item) {
+  const r = fold(item?.result || item?.action || "");
+  if (/fail|denied|deny|defeat|lost|reject|not (adopt|approv|pass)/.test(r)) return false;
+  if (/pass|adopt|approv|carried|accept|enact|confirm/.test(r)) return true;
+  return null;
+}
+
+/**
+ * Everyone's vote on an item. Name-by-name votes as recorded; for an item that passed unanimously with no such
+ * list, a yes for each member the meeting's roll call lists as present (and "Absent" for the others), marked derived.
+ */
+export function rollCall(meeting, item) {
+  const recorded = itemVotes(item);
+  if (recorded.length) return recorded.map(([name, vote]) => ({ name, vote, derived: false }));
+  if (!item?.unanimous) return [];
+  return Object.entries(meeting?.attendance || {}).map(([name, value]) => ({ name, vote: PRESENT_VALUE.test(value) ? "Yes" : "Absent", derived: true }));
+}
+
+/** Count a roll call: yes/no/absent..., whether it was contested and how close. */
+export function tallyRoll(roll) {
+  const t = { yes: 0, no: 0, absent: 0, abstain: 0, other: 0 };
+  for (const v of roll) {
+    const k = voteKind(v.vote);
+    if (k === "unanimous" || k === "yes") t.yes += 1;
+    else if (t[k] !== undefined) t[k] += 1;
+    else t.other += 1;
+  }
+  return { ...t, total: roll.length, contested: t.yes > 0 && t.no > 0, margin: t.yes - t.no,
+    majority: t.yes > t.no ? "yes" : t.no > t.yes ? "no" : roll.length ? "tie" : "" };
+}
+
+/** Commission districts an item names: "(Commission District 8)", "Commission Districts 1, 2, 3 and 4". */
+export function districtsIn(title) {
+  const out = new Set();
+  for (const m of String(title || "").matchAll(/\bDistricts?\s+((?:\d+\s*(?:,|and|&|\s)\s*)*\d+)/gi)) {
+    for (const n of m[1].match(/\d+/g)) out.add(String(Number(n)));
+  }
+  return [...out];
+}
+
+/** Attach the roll call, its tally and how this official's vote relates to the outcome. */
+export function annotateVote(row) {
+  if (row.tally) return row;
+  row.roll = rollCall(row.meeting, row.item);
+  row.tally = tallyRoll(row.roll);
+  row.passed = itemPassed(row.item);
+  const k = voteKind(row.vote);
+  row.kind = k === "unanimous" ? "yes" : k;
+  const side = row.kind === "yes" || row.kind === "no" ? row.kind : "";
+  row.dissent = Boolean(side && row.tally.contested && row.tally.majority !== "tie" && side !== row.tally.majority);
+  row.lone = row.dissent && Math.min(row.tally.yes, row.tally.no) === 1;
+  row.withMajority = Boolean(side && (row.tally.majority === side || (!row.tally.contested && row.passed !== false && side === "yes")));
+  return row;
+}
+
+/** Sort an official's votes. */
+export function sortVoteRows(rows, key = "newest") {
+  const num = (r) => String(r.item.number || "").replace(/\d+/g, (d) => d.padStart(6, "0"));
+  const byDate = (a, b) => b.meeting.date.localeCompare(a.meeting.date) || num(a).localeCompare(num(b), "en");
+  const list = rows.map(annotateVote).slice();
+  const sorters = {
+    newest: byDate,
+    oldest: (a, b) => a.meeting.date.localeCompare(b.meeting.date) || num(a).localeCompare(num(b), "en"),
+    closest: (a, b) => (b.tally.contested - a.tally.contested) || Math.abs(a.tally.margin) - Math.abs(b.tally.margin) || byDate(a, b),
+    opposition: (a, b) => b.tally.no - a.tally.no || byDate(a, b),
+    title: (a, b) => String(a.item.title || "").localeCompare(String(b.item.title || ""), "en") || byDate(a, b),
+  };
+  return list.sort(sorters[key] || byDate);
+}
+
+/**
+ * The numbers behind an official's voting record over these meetings: votes by kind, attendance, motions,
+ * how often they voted with the majority, their dissents, who they vote with most, and what kinds of items.
+ */
+export function voteStats(meetings, record) {
+  const rows = memberVotes(meetings, record).map(annotateVote);
+  const kinds = { yes: 0, no: 0, absent: 0, abstain: 0, unanimous: 0, other: 0 };
+  let moved = 0, seconded = 0, withMajority = 0, sided = 0, recorded = 0;
+  const pairs = new Map();
+  const types = new Map();
+  for (const r of rows) {
+    if (r.vote) {
+      if (r.derived && voteKind(r.vote) !== "absent") kinds.unanimous += 1;
+      else kinds[voteKind(r.vote) || "other"] = (kinds[voteKind(r.vote) || "other"] || 0) + 1;
+      if (!r.derived) recorded += 1;
+    }
+    if (r.role === "Moved") moved += 1;
+    if (r.role === "Seconded") seconded += 1;
+    if (r.kind === "yes" || r.kind === "no") { sided += 1; if (r.withMajority) withMajority += 1; }
+    if (r.item.type) types.set(r.item.type, (types.get(r.item.type) || 0) + 1);
+    if (r.tally.contested && !r.derived && (r.kind === "yes" || r.kind === "no")) {
+      for (const v of r.roll) {
+        const k = voteKind(v.vote);
+        if ((k !== "yes" && k !== "no") || isSamePerson(record, v.name)) continue;
+        const p = pairs.get(v.name) || { name: v.name, agree: 0, total: 0 };
+        p.total += 1;
+        if (k === r.kind) p.agree += 1;
+        pairs.set(v.name, p);
+      }
+    }
+  }
+  let present = 0, absent = 0;
+  for (const m of meetings) {
+    const here = wasPresent(m, record);
+    if (here === true) present += 1; else if (here === false) absent += 1;
+  }
+  const yesAll = kinds.yes + kinds.unanimous;
+  return {
+    rows,
+    total: rows.filter((r) => r.vote).length,
+    recorded,
+    kinds,
+    yesShare: yesAll + kinds.no ? yesAll / (yesAll + kinds.no) : null,
+    motions: { moved, seconded },
+    attendance: { present, absent, meetings: meetings.length, share: present + absent ? present / (present + absent) : null },
+    majority: { with: withMajority, of: sided, share: sided ? withMajority / sided : null },
+    dissents: rows.filter((r) => r.dissent),
+    lone: rows.filter((r) => r.lone).length,
+    contested: rows.filter((r) => r.tally.contested).length,
+    failedTheyBacked: rows.filter((r) => r.passed === false && r.kind === "yes").length,
+    alignment: [...pairs.values()].map((p) => ({ ...p, share: p.agree / p.total })).sort((a, b) => b.share - a.share || b.total - a.total),
+    types: [...types.entries()].sort((a, b) => b[1] - a[1]),
+  };
+}
+
+/** An official's votes as CSV rows, for download. */
+export function votesCsv(rows) {
+  const cell = (v) => (/[",\n]/.test(String(v ?? "")) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? ""));
+  const head = ["date", "agenda_number", "file", "title", "type", "their_vote", "unanimous", "their_motion", "result", "yes", "no", "absent", "link"];
+  const lines = rows.map(annotateVote).map((r) => [r.meeting.date, r.item.number, r.item.file, r.item.title, r.item.type, r.vote,
+    r.derived ? "yes" : "", r.role, r.item.result, r.tally.yes, r.tally.no, r.tally.absent, r.item.url || r.meeting.page_url].map(cell).join(","));
+  return [head.join(","), ...lines].join("\n") + "\n";
+}

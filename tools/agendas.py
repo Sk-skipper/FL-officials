@@ -97,13 +97,22 @@ def _unanimous(item: dict) -> bool:
     return bool(re.search(r"\bunanimous", notes, re.I))
 
 
-def item_record(item: dict, votes: list[dict]) -> dict:
+NOTE_LIMIT = 600       # the clerk's note on what happened (amendments, who left the room...)
+
+
+def item_record(item: dict, votes: list[dict], client: str = "") -> dict:
+    matter = item.get("EventItemMatterId")
     record = {
         "number": _clean(item.get("EventItemAgendaNumber")),
         "file": _clean(item.get("EventItemMatterFile")),
         "title": _clean(item.get("EventItemTitle") or item.get("EventItemMatterName"), TITLE_LIMIT),
         "type": _clean(item.get("EventItemMatterType")),
+        "status": _clean(item.get("EventItemMatterStatus")),
         "action": _clean(item.get("EventItemActionName")),
+        "action_text": _clean(item.get("EventItemActionText"), NOTE_LIMIT),
+        "note": _clean(item.get("EventItemMinutesNote"), NOTE_LIMIT),
+        # Legistar's permanent link to the item's legislation page (staff report, attachments, history)
+        "url": f"https://{client}.legistar.com/gateway.aspx?m=l&id=/matter.aspx?key={matter}" if matter and client else "",
         "result": _clean(item.get("EventItemPassedFlagName")),
         "mover": _clean(item.get("EventItemMover")),
         "seconder": _clean(item.get("EventItemSeconder")),
@@ -153,7 +162,7 @@ def fetch_meeting(api: Legistar, event: dict, client: str, today: str) -> dict:
         if not _is_agenda_item(item):
             continue
         votes = api.get(f"eventitems/{item['EventItemId']}/votes") if finished and item.get("EventItemPassedFlagName") else []
-        items.append(item_record(item, votes))
+        items.append(item_record(item, votes, client))
     return meeting_record(event, items, attendance, client)
 
 
