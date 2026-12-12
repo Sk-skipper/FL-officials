@@ -240,7 +240,9 @@ Tests: `python -m pytest` and `node --test tests/js/*.test.mjs`.
 
 Profiles of Broward County commissioners and Fort Lauderdale city commissioners show upcoming agendas,
 recent meetings and how each member voted, read from each government's Legistar system.
-`python3 tools/agendas.py` writes `data/agendas.json` (the daily *Collect officials* run does this too),
+`python3 tools/agendas.py` writes `data/agendas.json` and the full history in `data/agendas/` (the daily
+*Collect officials* run does this too, adding older meetings a few at a time until the history is complete;
+`python3 tools/agendas.py --backfill 100000` fetches all of it at once),
 and `python -m collector.publish` copies it into the site. To add another commission that uses Legistar,
 add it to `BODIES` at the top of `tools/agendas.py` and to `AGENDA_BODIES` in `site/assets/app.js`.
 

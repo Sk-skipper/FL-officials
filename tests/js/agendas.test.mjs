@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { agendaBody, agendaFor, isSamePerson, voteKind } from "../../site/assets/lib.js";
+import { agendaBody, agendaFor, isSamePerson, memberVotes, voteKind } from "../../site/assets/lib.js";
 
 const agendas = {
   bodies: [
@@ -11,7 +11,8 @@ const agendas = {
       { id: 1, date: "2026-12-01", items: [
         { file: "26-1", title: "Lease", result: "Pass", votes: [{ name: "Nan H. Rich", vote: "Yes" }, { name: "Mark D. Bogen", vote: "No" }] },
         { file: "26-2", title: "Consent", result: "Pass", mover: "Steve Geller", seconder: "Nan H. Rich" },
-        { file: "26-3", title: "Other", result: "Pass", votes: [{ name: "Mark D. Bogen", vote: "Yes" }] },
+        { file: "26-3", title: "Other", result: "Pass", votes: { "Mark D. Bogen": "Yes" } },
+        { file: "26-4", title: "Consent item", result: "Pass", unanimous: true },
       ] },
     ] },
     { key: "fort-lauderdale", level: "municipal", municipality: "Fort Lauderdale", meetings: [] },
@@ -45,4 +46,14 @@ test("groups vote values", () => {
   assert.equal(voteKind("No"), "no");
   assert.equal(voteKind("Absent"), "absent");
   assert.equal(voteKind("Abstained"), "abstain");
+});
+
+test("counts unanimous items from the roll call", () => {
+  const meeting = (attendance) => ({ date: "2026-12-01", attendance, items: [{ file: "1", result: "Pass", unanimous: true }] });
+  const vote = (m, opts) => memberVotes([m], rich, opts).map((v) => v.vote);
+  assert.deepEqual(vote(meeting({ "Nan H. Rich": "Present" })), ["Yes"]);
+  assert.deepEqual(vote(meeting({ "Nan H. Rich": "Absent", "Mark D. Bogen": "Present" })), ["Absent"]);
+  assert.deepEqual(vote(meeting({ "Mark D. Bogen": "Present" })), ["Absent"]);
+  assert.deepEqual(vote(meeting(undefined)), ["Unanimous"]);
+  assert.deepEqual(vote(meeting({ "Nan H. Rich": "Present" }), { unanimous: false }), []);
 });

@@ -22,7 +22,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
 
@@ -62,7 +62,9 @@ jobs:
         continue-on-error: true
         env:
           SCRAPER_CONTACT: ${{ vars.SCRAPER_CONTACT }}
-        run: python tools/agendas.py
+        timeout-minutes: 20
+        # Each run also adds older meetings for about 12 minutes, so the full history fills in over a week or two.
+        run: python tools/agendas.py --backfill 400 --minutes 12
 
       # Changes are published straight away; the site is redeployed. Held-back changes go to a pull request below.
       - name: Publish the changes and redeploy
@@ -73,6 +75,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/collected.json
           if [ -f data/agendas.json ]; then git add data/agendas.json; fi
+          if [ -d data/agendas ]; then git add data/agendas; fi
           if git diff --cached --quiet; then
             echo "Nothing to save."
             exit 0

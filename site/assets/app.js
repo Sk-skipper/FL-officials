@@ -2,6 +2,7 @@
 import {
   LEVEL_LABELS,
   agendaFor,
+  memberVotes,
   voteKind,
   LEVELS,
   SOURCE_STATUS_LABELS,
@@ -643,7 +644,7 @@ async function agendaPanel(r) {
       <a href="${esc(known.calendar_url)}" target="_blank" rel="noopener noreferrer">See its meeting calendar${ICON.external}</a></p>`;
     return;
   }
-  const { body, upcoming, past, votes } = mine;
+  const { body, upcoming, past, votes, unanimous } = mine;
   const day = (m) => `${formatDate(m.date)}${m.time ? ` · ${esc(m.time)}` : ""}`;
   const link = (url, text) => (safeUrl(url) ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>` : "");
   const links = (m) => [link(m.agenda_url, "Agenda"), link(m.minutes_url, "Minutes"), link(m.video_url, "Video"), link(m.page_url, "Meeting page")].filter(Boolean).join(" · ");
@@ -659,19 +660,19 @@ async function agendaPanel(r) {
   const tally = { yes: 0, no: 0, absent: 0, abstain: 0 };
   for (const v of votes) if (tally[voteKind(v.vote)] !== undefined) tally[voteKind(v.vote)] += 1;
   const recorded = votes.filter((v) => v.vote).length;
-  const voteBadge = (v) => (v.vote ? `<span class="vote ${voteKind(v.vote)}">${esc(v.vote)}</span>` : "")
+  const voteBadge = (v) => (v.vote ? `<span class="vote ${voteKind(v.vote)}"${v.derived ? ' title="Passed unanimously; the minutes do not list votes by name"' : ""}>${esc(v.vote)}${v.derived && v.vote !== "Unanimous" ? " · unanimous" : ""}</span>` : "")
     + (v.role ? `<span class="vote role">${v.role}</span>` : "");
   const voteRow = (v) => `<li class="vote-row">
       <div class="vote-what"><div class="small muted">${formatDate(v.meeting.date)}${v.item.result ? ` · ${esc(v.item.result)}` : ""}${v.item.tally ? ` (${esc(v.item.tally)})` : ""}</div>
         <div class="vote-title">${itemLine(v.item)}</div></div>
       <div class="vote-how">${voteBadge(v)}</div></li>`;
-  const record = votes.length ? `<h3>How they voted</h3>
+  const unanimousNote = unanimous ? `<p class="muted small">Plus ${plural(unanimous, "item")} that passed unanimously. Voting history below includes them.</p>` : "";
+  const record = votes.length ? `<h3>Recent votes</h3>
       ${recorded ? `<p class="small">${[["yes", "Yes"], ["no", "No"], ["absent", "Absent"], ["abstain", "Abstained"]].filter(([k]) => tally[k])
         .map(([k, label]) => `<span class="vote ${k}">${label} ${tally[k]}</span>`).join(" ")} <span class="muted">of ${plural(recorded, "recorded vote")}</span></p>` : ""}
       <ul class="vote-list">${votes.slice(0, VOTE_SHOWN).map(voteRow).join("")}</ul>
-      ${votes.length > VOTE_SHOWN ? `<details class="vote-more"><summary>Show ${votes.length - VOTE_SHOWN} more</summary><ul class="vote-list">${votes.slice(VOTE_SHOWN).map(voteRow).join("")}</ul></details>` : ""}`
-    : `<h3>How they voted</h3><p class="muted small">No roll-call votes or motions by ${esc(r.full_name)} were recorded in the last ${plural(past.length, "meeting")}.
-       Most items pass on a single unanimous vote, which the minutes record without a name-by-name list.</p>`;
+      ${votes.length > VOTE_SHOWN ? `<details class="vote-more"><summary>Show ${votes.length - VOTE_SHOWN} more</summary><ul class="vote-list">${votes.slice(VOTE_SHOWN).map(voteRow).join("")}</ul></details>` : ""}${unanimousNote}`
+    : `<h3>Recent votes</h3><p class="muted small">No name-by-name votes or motions by ${esc(r.full_name)} were recorded in the last ${plural(past.length, "meeting")}.</p>${unanimousNote}`;
 
   const recent = past.length ? `<details class="agenda-items"><summary>Recent meetings (${past.length})</summary><ul class="meeting-list">${past.map((m) => `<li>
       <div class="meeting-head"><span class="strong">${day(m)}</span> <span class="muted small">${esc(m.body || body.label)} · ${plural((m.items || []).length, "item")}</span></div>
@@ -679,7 +680,97 @@ async function agendaPanel(r) {
 
   box.innerHTML = `<h2>Agendas and votes</h2>
     <p class="muted small">${esc(body.label)} · from <a href="${esc(body.calendar_url)}" target="_blank" rel="noopener noreferrer">Legistar${ICON.external}</a>${agendas.generated ? `, checked ${esc(formatDate(agendas.generated))}` : ""}</p>
-    <div class="agenda-grid"><div>${coming || '<h3>Coming up</h3><p class="muted small">No meetings scheduled in the next few weeks.</p>'}${recent}</div><div>${record}</div></div>`;
+    <div class="agenda-grid"><div>${coming || '<h3>Coming up</h3><p class="muted small">No meetings scheduled in the next few weeks.</p>'}${recent}</div><div>${record}</div></div>
+    ${votingHistory(body)}`;
+  wireHistory(box, r, body, { voteRow });
+}
+
+/** The year-by-year history: every item this official voted on, from data/agendas/<body>/<year>.json. */
+function votingHistory(body) {
+  const years = body.history || [];
+  if (!years.length) return "";
+  const missing = body.history_missing ? `<p class="muted small">Still collecting older meetings (${formatNumber(body.history_missing)} to go); more history appears after each daily update.</p>` : "";
+  return `<div class="vote-history">
+    <h3>Voting history</h3>
+    <p class="muted small">Every item they voted on, back to ${esc(formatDate(years[years.length - 1].year + "-01-01").replace(/^Jan 1, /, ""))}. Unanimous items count as a yes for each member the roll call lists as present.</p>
+    ${missing}
+    <div class="chips history-years" role="group" aria-label="Year">${years.map((y, i) => `<button type="button" class="chip" data-year="${esc(y.year)}" aria-pressed="${i === 0}">${esc(y.year)}</button>`).join("")}
+      ${years.length > 1 ? '<button type="button" class="chip" data-year="all" aria-pressed="false">All years</button>' : ""}</div>
+    <div class="history-tools">
+      <div class="input-icon">${ICON.search}<input type="search" class="history-search" aria-label="Search votes" placeholder="Search items, e.g. transit, budget, 26-591"></div>
+      <select class="history-kind" aria-label="Show">
+        <option value="">All votes</option><option value="yes">Yes</option><option value="no">No</option>
+        <option value="absent">Absent or abstained</option><option value="motion">Their motions</option><option value="recorded">Name-by-name votes only</option>
+      </select>
+    </div>
+    <p class="small history-count" aria-live="polite"></p>
+    <ul class="vote-list history-list"></ul>
+    <button type="button" class="button outline history-more" hidden>Show more</button>
+  </div>`;
+}
+
+const HISTORY_PAGE = 50;
+function wireHistory(box, r, body, { voteRow }) {
+  const root = $(".vote-history", box);
+  if (!root) return;
+  const list = $(".history-list", root);
+  const count = $(".history-count", root);
+  const more = $(".history-more", root);
+  let rows = [];
+  let shown = 0;
+  let token = 0;
+  const loadYear = (year) => load(`agendas/${body.key}/${year}.json`).then((p) => p.meetings || []);
+  const matches = () => {
+    const q = fold($(".history-search", root).value.trim());
+    const kind = $(".history-kind", root).value;
+    return rows.filter((v) => {
+      const k = voteKind(v.vote);
+      if (kind === "yes" && k !== "yes") return false;
+      if (kind === "no" && k !== "no") return false;
+      if (kind === "absent" && k !== "absent" && k !== "abstain") return false;
+      if (kind === "motion" && !v.role) return false;
+      if (kind === "recorded" && (!v.vote || v.derived)) return false;
+      return !q || fold(`${v.item.title} ${v.item.file} ${v.item.number} ${v.item.type}`).includes(q);
+    });
+  };
+  const render = (reset) => {
+    const found = matches();
+    if (reset) { list.innerHTML = ""; shown = 0; }
+    const next = found.slice(shown, shown + HISTORY_PAGE);
+    list.insertAdjacentHTML("beforeend", next.map(voteRow).join(""));
+    shown += next.length;
+    const t = { yes: 0, no: 0, absent: 0 };
+    for (const v of found) { const k = voteKind(v.vote); if (k === "yes") t.yes += 1; else if (k === "no") t.no += 1; else if (k === "absent" || k === "abstain") t.absent += 1; }
+    count.innerHTML = found.length
+      ? `${formatNumber(found.length)} ${found.length === 1 ? "item" : "items"} · <span class="vote yes">Yes ${formatNumber(t.yes)}</span> <span class="vote no">No ${formatNumber(t.no)}</span> <span class="vote absent">Absent ${formatNumber(t.absent)}</span>`
+      : '<span class="muted">No votes match.</span>';
+    more.hidden = shown >= found.length;
+    more.textContent = `Show ${Math.min(HISTORY_PAGE, found.length - shown)} more`;
+  };
+  const pick = async (year) => {
+    const mine = ++token;
+    for (const chip of root.querySelectorAll("[data-year]")) chip.setAttribute("aria-pressed", String(chip.dataset.year === year));
+    count.textContent = "Loading…";
+    list.innerHTML = "";
+    more.hidden = true;
+    try {
+      const years = year === "all" ? (body.history || []).map((y) => y.year) : [year];
+      const meetings = (await Promise.all(years.map(loadYear))).flat().sort((a, b) => b.date.localeCompare(a.date));
+      if (mine !== token) return;
+      rows = memberVotes(meetings, r);
+      render(true);
+    } catch {
+      if (mine === token) count.textContent = "That year's votes could not be loaded.";
+    }
+  };
+  root.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-year]");
+    if (chip) pick(chip.dataset.year);
+    if (event.target.closest(".history-more")) render(false);
+  });
+  $(".history-search", root).addEventListener("input", () => render(true));
+  $(".history-kind", root).addEventListener("change", () => render(true));
+  pick(body.history[0].year);
 }
 
 /** Others on the same body, so the visitor can move across a council or board without going back to a list. */

@@ -532,6 +532,48 @@ export function isSamePerson(record, name) {
   return words.includes(tail) || ` ${words.join(" ")} `.includes(` ${last} `);
 }
 
+/** An item's votes as [name, vote] pairs (stored as an object; older files used a list). */
+export function itemVotes(item) {
+  const votes = item?.votes;
+  if (!votes) return [];
+  return Array.isArray(votes) ? votes.map((v) => [v.name, v.vote]) : Object.entries(votes);
+}
+
+/** Was this official at the meeting? true / false from its roll call, or null when none was recorded. */
+export function wasPresent(meeting, record) {
+  const entry = Object.entries(meeting.attendance || {}).find(([name]) => isSamePerson(record, name));
+  if (!entry) return Object.keys(meeting.attendance || {}).length ? false : null;
+  return /^(present|here|yes|attend)/i.test(entry[1]);
+}
+
+/**
+ * Every item in these meetings where this official's vote is known: their recorded vote, a motion they made
+ * or seconded, and (with `unanimous`) items that passed unanimously, which count as a yes when the roll call
+ * lists them as present ("Absent" when it lists them absent, "Unanimous" when no roll call was taken).
+ */
+export function memberVotes(meetings, record, { unanimous = true } = {}) {
+  const out = [];
+  for (const meeting of meetings) {
+    let present;
+    for (const item of meeting.items || []) {
+      const mine = itemVotes(item).find(([name]) => isSamePerson(record, name));
+      const moved = item.mover && isSamePerson(record, item.mover);
+      const seconded = item.seconder && isSamePerson(record, item.seconder);
+      const role = moved ? "Moved" : seconded ? "Seconded" : "";
+      let vote = mine?.[1] || "";
+      let derived = false;
+      if (!vote && unanimous && item.unanimous) {
+        if (present === undefined) present = wasPresent(meeting, record);
+        vote = present === true ? "Yes" : present === false ? "Absent" : moved || seconded ? "Yes" : "Unanimous";
+        derived = true;
+      }
+      if (!vote && !role) continue;
+      out.push({ meeting, item, vote, role, derived });
+    }
+  }
+  return out;
+}
+
 /** One official's part in their commission's meetings: what is coming up, and how they voted. */
 export function agendaFor(agendas, record, today = new Date().toISOString().slice(0, 10)) {
   const body = agendaBody(agendas, record);
@@ -539,17 +581,7 @@ export function agendaFor(agendas, record, today = new Date().toISOString().slic
   const meetings = body.meetings || [];
   const upcoming = meetings.filter((m) => m.date >= today).sort((a, b) => a.date.localeCompare(b.date));
   const past = meetings.filter((m) => m.date < today);
-  const votes = [];
-  for (const meeting of past) {
-    for (const item of meeting.items || []) {
-      const mine = (item.votes || []).find((v) => isSamePerson(record, v.name));
-      const moved = item.mover && isSamePerson(record, item.mover);
-      const seconded = item.seconder && isSamePerson(record, item.seconder);
-      if (!mine && !moved && !seconded) continue;
-      votes.push({ meeting, item, vote: mine?.vote || "", role: moved ? "Moved" : seconded ? "Seconded" : "" });
-    }
-  }
-  return { body, upcoming, past, votes };
+  return { body, upcoming, past, votes: memberVotes(past, record, { unanimous: false }), unanimous: memberVotes(past, record).filter((v) => v.derived).length };
 }
 
 /** "Yes", "Aye", "Nay", "Absent"... grouped so the page can colour them. */
@@ -559,5 +591,6 @@ export function voteKind(value) {
   if (/^(no|nay|against|opposed|negative)\b/.test(v)) return "no";
   if (/absent|excused|not present/.test(v)) return "absent";
   if (/abstain|recus|conflict/.test(v)) return "abstain";
+  if (/unanimous/.test(v)) return "unanimous";
   return v ? "other" : "";
 }

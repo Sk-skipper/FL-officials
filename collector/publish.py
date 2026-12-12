@@ -13,6 +13,7 @@ Inputs (all in data/):
   special_districts.json special districts (water control, hospital, children's services...)
   site.json              optional settings (report link, contact email)
   agendas.json           commission agendas and votes (tools/agendas.py), copied as-is
+  agendas/<body>/<year>.json  every past commission meeting with votes, copied as-is
 
 Outputs (in site/data/): officials.json, officials.csv, sources.json, meta.json (which also carries the special districts)
 
@@ -710,6 +711,11 @@ def publish(data_dir: Path = DATA, out_dir: Path = SITE_DATA, now: datetime | No
     agendas = load_json(data_dir / "agendas.json", None)
     if agendas is not None:
         (out_dir / "agendas.json").write_text(json.dumps(agendas, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    # ... and the full history, one file per commission and year (data/agendas/<body>/<year>.json).
+    for path in sorted((data_dir / "agendas").glob("*/*.json")):
+        target = out_dir / "agendas" / path.parent.name / path.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(path.read_bytes())
     return officials, warnings
 
 
