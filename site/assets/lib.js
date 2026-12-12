@@ -512,3 +512,52 @@ export function labelPoint(geometry) {
   }
   return best ? [best[0], best[1]] : largest[0][0];
 }
+
+// -- commission agendas and votes (data/agendas.json, from tools/agendas.py) -------------------------
+
+/** The commission whose agendas cover this official, if any. */
+export function agendaBody(agendas, record) {
+  const bodies = agendas?.bodies || [];
+  return bodies.find((b) => (b.level === "municipal"
+    ? record.government_level === "municipal" && record.municipality === b.municipality
+    : record.government_level === "county" && record.county === b.county && /^County (Commissioner|Mayor|Council Member)$/.test(record.office_title || ""))) || null;
+}
+
+/** Does a name as Legistar writes it ("Nan H. Rich", "Commissioner Rich") belong to this official? */
+export function isSamePerson(record, name) {
+  const last = fold(record.last_name || String(record.full_name || "").split(/\s+/).pop()).replace(/[^\p{L} -]/gu, "").trim();
+  if (!last || !name) return false;
+  const words = fold(name).replace(/[^\p{L} -]/gu, " ").split(/\s+/);
+  const tail = last.split(/\s+/).pop();
+  return words.includes(tail) || ` ${words.join(" ")} `.includes(` ${last} `);
+}
+
+/** One official's part in their commission's meetings: what is coming up, and how they voted. */
+export function agendaFor(agendas, record, today = new Date().toISOString().slice(0, 10)) {
+  const body = agendaBody(agendas, record);
+  if (!body) return null;
+  const meetings = body.meetings || [];
+  const upcoming = meetings.filter((m) => m.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+  const past = meetings.filter((m) => m.date < today);
+  const votes = [];
+  for (const meeting of past) {
+    for (const item of meeting.items || []) {
+      const mine = (item.votes || []).find((v) => isSamePerson(record, v.name));
+      const moved = item.mover && isSamePerson(record, item.mover);
+      const seconded = item.seconder && isSamePerson(record, item.seconder);
+      if (!mine && !moved && !seconded) continue;
+      votes.push({ meeting, item, vote: mine?.vote || "", role: moved ? "Moved" : seconded ? "Seconded" : "" });
+    }
+  }
+  return { body, upcoming, past, votes };
+}
+
+/** "Yes", "Aye", "Nay", "Absent"... grouped so the page can colour them. */
+export function voteKind(value) {
+  const v = fold(value);
+  if (/^(yes|yea|aye|for|affirmative|approve)/.test(v)) return "yes";
+  if (/^(no|nay|against|opposed|negative)\b/.test(v)) return "no";
+  if (/absent|excused|not present/.test(v)) return "absent";
+  if (/abstain|recus|conflict/.test(v)) return "abstain";
+  return v ? "other" : "";
+}

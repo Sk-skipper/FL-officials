@@ -1,6 +1,8 @@
 // Page behaviour. Each page's <body data-page="..."> selects what runs.
 import {
   LEVEL_LABELS,
+  agendaFor,
+  voteKind,
   LEVELS,
   SOURCE_STATUS_LABELS,
   SORTABLE,
@@ -604,14 +606,80 @@ function profile() {
             <p class="small fine">See something wrong? ${report}<br><span class="muted">Record id: <code>${esc(r.id)}</code></span></p>
           </section>
         </div>
-      </div>`;
+      </div>
+      <section class="panel agenda-panel" id="agenda-panel" hidden aria-live="polite"></section>`;
     // Back returns to the exact view the visitor came from (its filters, map layer and scroll position).
     $("[data-history-back]", app)?.addEventListener("click", (event) => { event.preventDefault(); window.history.back(); });
     $("[data-copy-profile]", app)?.addEventListener("click", (event) => {
       navigator.clipboard?.writeText(window.location.href).then(() => { event.target.textContent = "Link copied"; }, () => {});
     });
     profileMap(r).catch(() => {}); // the map is a bonus: the profile works without it
+    agendaPanel(r).catch(() => {}); // so is the agenda
   }, "Loading profile");
+}
+
+// -- commission agendas and votes ---------------------------------------------------
+/** Commissions whose agendas are collected (tools/agendas.py), for a message before the first collection. */
+const AGENDA_BODIES = [
+  { label: "Broward County Commission", calendar_url: "https://broward.legistar.com/Calendar.aspx",
+    covers: (r) => r.county === "Broward" && /^County (Commissioner|Mayor)$/.test(r.office_title || "") },
+  { label: "Fort Lauderdale City Commission", calendar_url: "https://fortlauderdale.legistar.com/Calendar.aspx",
+    covers: (r) => r.government_level === "municipal" && r.municipality === "Fort Lauderdale" },
+];
+const VOTE_SHOWN = 12;
+
+async function agendaPanel(r) {
+  const known = AGENDA_BODIES.find((b) => b.covers(r));
+  if (!known) return;
+  const box = $("#agenda-panel");
+  if (!box) return;
+  let agendas = null;
+  try { agendas = await load("agendas.json"); } catch { /* not collected yet */ }
+  const mine = agendas ? agendaFor(agendas, r) : null;
+  box.hidden = false;
+  if (!mine) {
+    box.innerHTML = `<h2>Agendas and votes</h2>
+      <p class="muted">The ${esc(known.label)}'s agendas and votes haven't been collected yet.
+      <a href="${esc(known.calendar_url)}" target="_blank" rel="noopener noreferrer">See its meeting calendar${ICON.external}</a></p>`;
+    return;
+  }
+  const { body, upcoming, past, votes } = mine;
+  const day = (m) => `${formatDate(m.date)}${m.time ? ` · ${esc(m.time)}` : ""}`;
+  const link = (url, text) => (safeUrl(url) ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>` : "");
+  const links = (m) => [link(m.agenda_url, "Agenda"), link(m.minutes_url, "Minutes"), link(m.video_url, "Video"), link(m.page_url, "Meeting page")].filter(Boolean).join(" · ");
+  const itemLine = (it) => `<span class="agenda-num">${esc([it.number, it.file].filter(Boolean).join(" · "))}</span> ${esc(it.title || "Untitled item")}`;
+
+  const coming = upcoming.length ? `<h3>Coming up</h3><ul class="meeting-list">${upcoming.map((m) => `<li>
+      <div class="meeting-head"><span class="strong">${day(m)}</span> <span class="muted small">${esc(m.body || body.label)}</span></div>
+      <div class="small">${links(m)}</div>
+      ${m.items?.length ? `<details class="agenda-items"><summary>${plural(m.items.length, "agenda item")}</summary>
+        <ol>${m.items.map((it) => `<li>${itemLine(it)}</li>`).join("")}</ol></details>` : '<p class="muted small">Agenda not posted yet.</p>'}
+    </li>`).join("")}</ul>` : "";
+
+  const tally = { yes: 0, no: 0, absent: 0, abstain: 0 };
+  for (const v of votes) if (tally[voteKind(v.vote)] !== undefined) tally[voteKind(v.vote)] += 1;
+  const recorded = votes.filter((v) => v.vote).length;
+  const voteBadge = (v) => (v.vote ? `<span class="vote ${voteKind(v.vote)}">${esc(v.vote)}</span>` : "")
+    + (v.role ? `<span class="vote role">${v.role}</span>` : "");
+  const voteRow = (v) => `<li class="vote-row">
+      <div class="vote-what"><div class="small muted">${formatDate(v.meeting.date)}${v.item.result ? ` · ${esc(v.item.result)}` : ""}${v.item.tally ? ` (${esc(v.item.tally)})` : ""}</div>
+        <div class="vote-title">${itemLine(v.item)}</div></div>
+      <div class="vote-how">${voteBadge(v)}</div></li>`;
+  const record = votes.length ? `<h3>How they voted</h3>
+      ${recorded ? `<p class="small">${[["yes", "Yes"], ["no", "No"], ["absent", "Absent"], ["abstain", "Abstained"]].filter(([k]) => tally[k])
+        .map(([k, label]) => `<span class="vote ${k}">${label} ${tally[k]}</span>`).join(" ")} <span class="muted">of ${plural(recorded, "recorded vote")}</span></p>` : ""}
+      <ul class="vote-list">${votes.slice(0, VOTE_SHOWN).map(voteRow).join("")}</ul>
+      ${votes.length > VOTE_SHOWN ? `<details class="vote-more"><summary>Show ${votes.length - VOTE_SHOWN} more</summary><ul class="vote-list">${votes.slice(VOTE_SHOWN).map(voteRow).join("")}</ul></details>` : ""}`
+    : `<h3>How they voted</h3><p class="muted small">No roll-call votes or motions by ${esc(r.full_name)} were recorded in the last ${plural(past.length, "meeting")}.
+       Most items pass on a single unanimous vote, which the minutes record without a name-by-name list.</p>`;
+
+  const recent = past.length ? `<details class="agenda-items"><summary>Recent meetings (${past.length})</summary><ul class="meeting-list">${past.map((m) => `<li>
+      <div class="meeting-head"><span class="strong">${day(m)}</span> <span class="muted small">${esc(m.body || body.label)} · ${plural((m.items || []).length, "item")}</span></div>
+      <div class="small">${links(m)}</div></li>`).join("")}</ul></details>` : "";
+
+  box.innerHTML = `<h2>Agendas and votes</h2>
+    <p class="muted small">${esc(body.label)} · from <a href="${esc(body.calendar_url)}" target="_blank" rel="noopener noreferrer">Legistar${ICON.external}</a>${agendas.generated ? `, checked ${esc(formatDate(agendas.generated))}` : ""}</p>
+    <div class="agenda-grid"><div>${coming || '<h3>Coming up</h3><p class="muted small">No meetings scheduled in the next few weeks.</p>'}${recent}</div><div>${record}</div></div>`;
 }
 
 /** Others on the same body, so the visitor can move across a council or board without going back to a list. */
@@ -1554,15 +1622,19 @@ function reps() {
     }
 
     // Portraits never overlap: at each zoom, show those that fit (in list order) and hide the rest; zooming in reveals more.
+    let openBoard = null; // the board whose members are fanned out (see boardIcon)
     function drawMarkers() {
       if (!current) return;
       if (!map.hasLayer(markers)) markers.addTo(map);
       const placed = [];
       const size = 44;
-      for (const marker of markers.getLayers()) {
+      // An unfolded board always stays visible; the rest give way to it.
+      const layers = markers.getLayers().sort((a, b) => (b === openBoard?.marker) - (a === openBoard?.marker));
+      for (const marker of layers) {
         const at = map.latLngToContainerPoint(marker.getLatLng()).add([marker.options.shiftX || 0, 0]);
         const inView = at.x > -size && at.y > -size && at.x < map.getSize().x + size && at.y < map.getSize().y + size;
-        const clear = inView && placed.every((p) => Math.abs(p.x - at.x) >= size || Math.abs(p.y - at.y) >= size);
+        at.w = marker.options.hitSize || size; // an unfolded board needs its whole ring clear
+        const clear = inView && placed.every((p) => Math.abs(p.x - at.x) >= (p.w + at.w) / 2 || Math.abs(p.y - at.y) >= (p.w + at.w) / 2);
         if (clear) placed.push(at);
         const el = marker.getElement();
         if (el) el.style.display = clear ? "" : "none";
@@ -1659,6 +1731,51 @@ function reps() {
       if (on) row.layer.bringToFront();
     }
 
+    /* A board (a whole-county commission, a city council...) sits on the map as one small count.
+       Clicking it fans the members' portraits out in a ring around it and outlines the area it covers;
+       clicking it again, another board, or the map folds it back. */
+    const boardOutline = L.layerGroup().addTo(map);
+    const FAN_MAX = 12;
+    function boardIcon(row, open) {
+      const { members } = row.holder;
+      const count = `<span class="board-marker${open ? " is-open" : ""}" title="${open ? "Close" : `Show the ${members.length} members`}">${members.length}</span>`;
+      if (!open) return L.divIcon({ className: "rep-marker", html: count, iconSize: [34, 34], iconAnchor: [17, 17] });
+      const faces = members.slice(0, members.length > FAN_MAX ? FAN_MAX - 1 : FAN_MAX);
+      const extra = members.length - faces.length;
+      const n = faces.length + (extra ? 1 : 0);
+      const radius = Math.max(46, Math.ceil((n * 44) / (2 * Math.PI)));
+      const box = radius * 2 + 44;
+      const spot = (k) => {
+        const angle = -Math.PI / 2 + (k * 2 * Math.PI) / n;
+        return `left:${Math.round(box / 2 + radius * Math.cos(angle) - 20)}px;top:${Math.round(box / 2 + radius * Math.sin(angle) - 20)}px`;
+      };
+      const ring = faces.map((m, k) => `<a class="fan-face" style="${spot(k)};--d:${k * 25}ms" href="${profileHref(m)}" title="${esc(`${m.full_name}, ${m.office_title}`)}">${avatar(m, "sm")}<span class="fan-name">${esc(m.last_name || m.full_name)}</span></a>`).join("")
+        + (extra ? `<a class="fan-face" style="${spot(faces.length)};--d:${faces.length * 25}ms" href="county.html?name=${encodeURIComponent(row.holder.county || "")}" title="See all ${members.length}"><span class="avatar sm more">+${extra}</span></a>` : "");
+      return L.divIcon({ className: "rep-marker board-open", html: `<span class="board-fan" style="width:${box}px;height:${box}px">${ring}${count}</span>`,
+        iconSize: [box, box], iconAnchor: [box / 2, box / 2] });
+    }
+    function closeBoard() {
+      if (!openBoard) return;
+      const { marker, row } = openBoard;
+      openBoard = null;
+      boardOutline.clearLayers();
+      delete marker.options.hitSize;
+      marker.setIcon(boardIcon(row, false)).setZIndexOffset(0);
+      drawMarkers();
+    }
+    function toggleBoard(marker, row) {
+      const wasOpen = openBoard?.marker === marker;
+      closeBoard();
+      if (wasOpen) return;
+      openBoard = { marker, row };
+      L.geoJSON(row.feature, { interactive: false, style: { color: "#13294b", weight: 3, fill: false } }).addTo(boardOutline);
+      const icon = boardIcon(row, true);
+      marker.options.hitSize = icon.options.iconSize[0] - 20;
+      marker.setIcon(icon).setZIndexOffset(1000);
+      drawMarkers();
+    }
+    map.on("click", closeBoard);
+
     async function showLayer(key, { keepView = false, select = false } = {}) {
       activeLayer = select || keepView ? key : key === activeLayer ? "" : key;
       $("#rep-layer").value = activeLayer;
@@ -1668,6 +1785,8 @@ function reps() {
       if (borders.has(activeLayer)) await toggleBorder(activeLayer);
       for (const box of app.querySelectorAll("input[data-border]")) box.disabled = box.dataset.border === activeLayer;
       shown.clearLayers();
+      openBoard = null;
+      boardOutline.clearLayers();
       markers.clearLayers();
       current = null;
       if (!activeLayer) { intro(); return; }
@@ -1706,11 +1825,13 @@ function reps() {
               .addTo(markers);
           });
         } else if (row.holder?.board && at) {
-          L.marker([at[1], at[0]], { icon: L.divIcon({ className: "rep-marker", html: `<span class="board-marker">${row.holder.members.length}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] }),
-            title: `${row.title}: ${row.holder.names}`, keyboard: true })
-            .bindPopup(`<strong>${esc(row.title)}</strong><br>${row.holder.members.slice(0, 12).map((m) => `<a href="${profileHref(m)}">${esc(m.full_name)}</a>`).join("<br>")}${
-              row.holder.members.length > 12 ? `<br><span class="muted">and ${row.holder.members.length - 12} more</span>` : ""}`, { maxHeight: 280 })
-            .addTo(markers);
+          const marker = L.marker([at[1], at[0]], { icon: boardIcon(row, false), title: `${row.title}: ${row.holder.names}`, keyboard: true });
+          marker.on("click", (event) => {
+            // A portrait is a link to that person's profile: let it navigate instead of folding the ring.
+            if (event.originalEvent?.target?.closest?.(".fan-face")) return;
+            toggleBoard(marker, row);
+          });
+          marker.addTo(markers);
         } else if (row.holder && at) {
           L.marker([at[1], at[0]], { icon: portrait(row.holder), title: `${row.holder.full_name}, ${row.title}`, keyboard: true })
             .bindPopup(`<strong>${esc(row.holder.full_name)}</strong><br>${esc(row.holder.office_title)}<br><span class="muted">${esc(row.title)}</span><br><a href="${profileHref(row.holder)}">View profile</a>`)

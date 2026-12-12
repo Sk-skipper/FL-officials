@@ -12,6 +12,7 @@ Inputs (all in data/):
   vacancies.json         seats that are currently empty
   special_districts.json special districts (water control, hospital, children's services...)
   site.json              optional settings (report link, contact email)
+  agendas.json           commission agendas and votes (tools/agendas.py), copied as-is
 
 Outputs (in site/data/): officials.json, officials.csv, sources.json, meta.json (which also carries the special districts)
 
@@ -705,6 +706,10 @@ def publish(data_dir: Path = DATA, out_dir: Path = SITE_DATA, now: datetime | No
     (out_dir / "officials.csv").write_text(to_csv(officials["officials"]), encoding="utf-8")
     (out_dir / "sources.json").write_text(dump(sources), encoding="utf-8")
     (out_dir / "meta.json").write_text(dump(meta), encoding="utf-8")
+    # Commission agendas and votes (tools/agendas.py); profiles show "not collected yet" without them.
+    agendas = load_json(data_dir / "agendas.json", None)
+    if agendas is not None:
+        (out_dir / "agendas.json").write_text(json.dumps(agendas, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return officials, warnings
 
 
