@@ -1,5 +1,164 @@
 {
- "generated": "2026-12-13T00:08:49Z",
+ "generated": "2026-12-13T02:04:10Z",
  "source": "Legistar Web API",
- "bodies": []
+ "bodies": [
+  {
+   "key": "broward-county",
+   "label": "Broward County Commission",
+   "county": "Broward",
+   "level": "county",
+   "calendar_url": "https://broward.legistar.com/Calendar.aspx",
+   "history": [
+    {
+     "year": "2026",
+     "meetings": 1,
+     "items": 7
+    }
+   ],
+   "meetings": [
+    {
+     "id": 1439535,
+     "date": "2026-11-17",
+     "time": "10:00 AM",
+     "body": "County Commission",
+     "location": "Broward County Governmental Center Room 422 (Commission Chambers)",
+     "page_url": "https://broward.legistar.com/View.ashx?M=MADA&ID=1439535&GUID=82696E73-7D31-4BBD-9BBC-03969BDDA3AF",
+     "minutes_url": "https://broward.legistar.com/View.ashx?M=MADA&ID=1439535&GUID=82696E73-7D31-4BBD-9BBC-03969BDDA3AF",
+     "attendance": {
+      "Mark D. Bogen": "Present",
+      "Lamar P. Fisher": "Present",
+      "Steve Geller": "Present",
+      "Robert McKinzie": "Present",
+      "Nan H. Rich": "Present",
+      "Hazelle P. Rogers": "Present",
+      "Alexandra P. Davis": "Present",
+      "Michael Udine": "Present",
+      "Caryl Shuham": "Present"
+     },
+     "notes": [
+      "Commissioner Rich participated telephonically for the Regular Agenda."
+     ],
+     "items": [
+      {
+       "title": "Commission Election of Mayor",
+       "type": "Election",
+       "section": "Commission Election of Mayor",
+       "action_text": "(T-10:48 AM) Vice-Mayor Robert McKinzie was nominated and elected Mayor of Broward County for a one-year term.",
+       "result": "Elected",
+       "tally": "9-0",
+       "votes": {
+        "Mark D. Bogen": "Yes",
+        "Lamar P. Fisher": "Yes",
+        "Steve Geller": "Yes",
+        "Robert McKinzie": "Yes",
+        "Nan H. Rich": "Yes",
+        "Hazelle P. Rogers": "Yes",
+        "Alexandra P. Davis": "Yes",
+        "Michael Udine": "Yes",
+        "Caryl Shuham": "Yes"
+       },
+       "votes_from": "tally"
+      },
+      {
+       "title": "Commission Election of Vice-Mayor",
+       "type": "Election",
+       "section": "Commission Election of Vice-Mayor",
+       "action_text": "(T-11:17 AM) Commissioner Udine was nominated and elected Vice-Mayor of Broward County for a one-year term.",
+       "result": "Elected",
+       "tally": "7-2",
+       "votes": {
+        "Mark D. Bogen": "Yes",
+        "Lamar P. Fisher": "Yes",
+        "Steve Geller": "Yes",
+        "Robert McKinzie": "Yes",
+        "Nan H. Rich": "Yes",
+        "Hazelle P. Rogers": "No",
+        "Alexandra P. Davis": "No",
+        "Michael Udine": "Yes",
+        "Caryl Shuham": "Yes"
+       },
+       "votes_from": "tally"
+      },
+      {
+       "number": "1",
+       "title": "MOTION TO APPROVE Appointments of individuals to various boards, including those provided with the original published agenda and those identified in the additional material distributed for this item.",
+       "type": "Motion",
+       "section": "Board Appointments",
+       "consent": true
+      },
+      {
+       "number": "1A",
+       "title": "MOTION TO APPOINT Bradley Uribe to the Parks and Recreation Advisory Board.",
+       "type": "Motion",
+       "section": "Board Appointments",
+       "sponsor": "Commissioner Udine",
+       "action_text": "(T-12:25 PM) Approved with Regular Meeting Additional Material 1-A, dated November 17, 2026, submitted at the request of Commissioner Michael Udine.",
+       "result": "Approved",
+       "tally": "6-0",
+       "votes": {
+        "Mark D. Bogen": "Absent",
+        "Lamar P. Fisher": "Yes",
+        "Steve Geller": "Yes",
+        "Robert McKinzie": "Yes",
+        "Nan H. Rich": "Not recorded",
+        "Hazelle P. Rogers": "Yes",
+        "Alexandra P. Davis": "Absent",
+        "Michael Udine": "Yes",
+        "Caryl Shuham": "Yes"
+       },
+       "votes_from": "tally",
+       "consent": true,
+       "mover": "Steve Geller",
+       "seconder": "Michael Udine"
+      },
+      {
+       "number": "2",
+       "title": "MOTION TO APPROVE Broward County Board of County Commissioners’ meeting schedule for calendar year 2027.",
+       "type": "Motion",
+       "section": "County Administration",
+       "action_text": "(T-12:25 PM) Approved.",
+       "result": "Approved",
+       "tally": "6-0",
+       "votes": {
+        "Mark D. Bogen": "Absent",
+        "Lamar P. Fisher": "Yes",
+        "Steve Geller": "Yes",
+        "Robert McKinzie": "Yes",
+        "Nan H. Rich": "Not recorded",
+        "Hazelle P. Rogers": "Yes",
+        "Alexandra P. Davis": "Absent",
+        "Michael Udine": "Yes",
+        "Caryl Shuham": "Yes"
+       },
+       "votes_from": "tally",
+       "consent": true,
+       "mover": "Steve Geller",
+       "seconder": "Michael Udine"
+      },
+      {
+       "number": "3",
+       "title": "MAYOR AND COMMISSIONER REPORTS",
+       "type": "Report",
+       "section": "Regular Agenda",
+       "note": "(No reports given.)"
+      },
+      {
+       "number": "4",
+       "title": "COUNTY ADMINISTRATOR'S REPORT",
+       "type": "Report",
+       "section": "Regular Agenda",
+       "note": "(No report given.)"
+      }
+     ],
+     "source": "action agenda",
+     "saved_from": "https://broward.legistar.com/View.ashx?M=MADA&ID=1439535&GUID=82696E73-7D31-4BBD-9BBC-03969BDDA3AF",
+     "saved_at": "2026-12-13T02:03:51Z",
+     "flagged": 0
+    }
+   ],
+   "source": "saved from the browser",
+   "saved_through": "2026-11-17",
+   "last_saved": "2026-12-13T02:03:51Z"
+  }
+ ]
 }
