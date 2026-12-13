@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FL-officials: save Legistar minutes I open
 // @namespace    https://github.com/Sk-skipper/FL-officials
-// @version      2.0
+// @version      2.1
 // @description  When you open a Broward or Fort Lauderdale accessible agenda, action agenda or calendar, save that page into the FL-officials repo on GitHub (data/saved-pages/). On a calendar it adds a button to open the minutes that aren't saved yet. It never fetches Legistar pages itself.
 // @match        https://broward.legistar.com/View.ashx*
 // @match        https://broward.legistar.com/Calendar.aspx*
@@ -44,13 +44,13 @@
     asked = true;
     const value = (prompt("FL-officials: paste your GitHub token (starts with github_pat_).\n"
       + "It only needs Contents: Read and write on Sk-skipper/FL-officials. See the README, 'Saving minutes from the browser'.") || "").trim();
-    if (value) GM_setValue("github", value);
+    if (value) { GM_setValue("github", value); GM_setValue("mode", "github"); }
     return value;
   }
   GM_registerMenuCommand("Set GitHub token", askGithub);
   GM_registerMenuCommand("Use the Mac receiver instead (older setup)", () => {
     const value = (prompt("Paste the token from:  cat ~/.fl-officials/minutes-token") || "").trim();
-    if (value) { GM_setValue("token", value); GM_setValue("github", ""); }
+    if (value) { GM_setValue("token", value); GM_setValue("github", ""); GM_setValue("mode", "mac"); }
   });
 
   function toast(text, ok, stay) {
@@ -189,9 +189,12 @@
   }
 
   function save() {
+    // GitHub first. The Mac receiver is used only if you chose it from the menu (a token left over from the
+    // older setup doesn't count), or if you dismiss the GitHub question and the Mac token is there.
     if (GM_getValue("github", "")) return saveToGithub();
-    if (GM_getValue("token", "")) return saveToMac();
+    if (GM_getValue("mode", "") === "mac" && GM_getValue("token", "")) return saveToMac();
     if (!asked && askGithub()) return saveToGithub();
+    if (GM_getValue("token", "")) return saveToMac();
     toast("FL-officials: no GitHub token set (Tampermonkey menu > Set GitHub token)", false);
   }
 
