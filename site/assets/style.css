@@ -643,6 +643,7 @@ details.everyone > summary .muted { display: block; margin: 2px 0 0 18px; }
 .history-tools .input-icon input { width: 100%; }
 .history-count .vote { margin-left: 2px; }
 .history-more { margin-top: 10px; }
+[hidden] { display: none !important; }
 .vote.unanimous { background: #eef1f6; color: var(--navy); }
 
 /* -- Profile tabs and the voting record ------------------------------------------------ */

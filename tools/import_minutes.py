@@ -45,7 +45,15 @@ class Unreadable(Exception):
 
 # client -> reader(html, sidecar) -> meeting dict in the data/agendas format. Readers are written against
 # real saved pages (tests/fixtures/minutes/) and must raise Unreadable rather than guess.
-READERS: dict = {}
+def _broward(page: str, sidecar: dict) -> dict:
+    import minutes_broward
+    try:
+        return minutes_broward.read(page, sidecar)
+    except minutes_broward.Unread as exc:
+        raise Unreadable(str(exc)) from exc
+
+
+READERS: dict = {"broward": _broward}
 
 
 def pending(inbox: Path = INBOX) -> list[tuple[str, Path, dict]]:
@@ -87,7 +95,7 @@ def update_summary(client: str, history: History, summary_path: Path = SUMMARY) 
 
 
 def main() -> int:
-    todo = pending()
+    todo = pending(INBOX)
     if not todo:
         print("Nothing new in data/inbox/.")
         return 0
@@ -115,7 +123,7 @@ def main() -> int:
         imported.append(f"{client} {meeting.get('date')} ({len(meeting['items'])} items)")
     for client, history in histories.items():
         history.save()
-        update_summary(client, history)
+        update_summary(client, history, SUMMARY)
     (INBOX / "review.json").write_text(json.dumps(review, indent=1) + "\n", encoding="utf-8")
     for line in imported:
         print("imported", line)

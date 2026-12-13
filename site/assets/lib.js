@@ -601,7 +601,7 @@ const PRESENT_VALUE = /^(present|here|yes|attend)/i;
 export function itemPassed(item) {
   const r = fold(item?.result || item?.action || "");
   if (/fail|denied|deny|defeat|lost|reject|not (adopt|approv|pass)/.test(r)) return false;
-  if (/pass|adopt|approv|carried|accept|enact|confirm/.test(r)) return true;
+  if (/pass|adopt|approv|carried|accept|enact|confirm|\belected\b/.test(r)) return true;
   return null;
 }
 

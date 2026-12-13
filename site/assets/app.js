@@ -836,7 +836,7 @@ async function votesTab(r, records, panel) {
   const missing = body.history_missing ? `<p class="notice small">Still collecting older meetings: ${formatNumber(body.history_missing)} to go. More of the record appears after each daily update.</p>` : "";
   panel.innerHTML = `<section class="panel votes-panel">
       <div class="section-head"><div><h2>Voting record</h2>
-        <p class="muted small">${esc(body.label)} · ${formatNumber(all.length)} meetings from ${esc(formatDate(all[all.length - 1]?.date))} to ${esc(formatDate(all[0]?.date))}</p></div>
+        <p class="muted small">${esc(body.label)} · ${formatNumber(all.length)} ${all.length === 1 ? "meeting" : "meetings"} from ${esc(formatDate(all[all.length - 1]?.date))} to ${esc(formatDate(all[0]?.date))}</p></div>
         <label class="year-pick"><span class="muted small">Period</span>
           <select data-v="year"><option value="">All years</option>${years.map((y) => `<option value="${esc(y)}">${esc(y)}</option>`).join("")}</select></label></div>
       ${missing}
@@ -863,8 +863,9 @@ async function votesTab(r, records, panel) {
       <p class="small history-count" aria-live="polite"></p>
       <ul class="vote-list history-list"></ul>
       <button type="button" class="button outline history-more" hidden>Show more</button>
-      <p class="muted small fine method">Votes come from each meeting's minutes in Legistar. Where an item passed unanimously and the minutes don't list
-        votes by name, it counts as a yes for each member the meeting's roll call lists as present. Names are matched to profiles by surname;
+      <p class="muted small fine method">Votes come from each meeting's minutes in Legistar. Where the minutes give a tally and name only the exceptions
+        (who voted no, who was out of the room), everyone else present is counted as a yes, and the names must add up to the tally.
+        Where an item passed unanimously and the minutes don't list votes by name, it counts as a yes for each member the meeting's roll call lists as present. Names are matched to profiles by surname;
         members who have left office are shown without a link. "On the losing side" means they voted against the majority on a split vote.</p>
     </section>`;
   const $v = (k) => $(`[data-v="${k}"]`, panel);
