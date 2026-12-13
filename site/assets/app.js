@@ -105,6 +105,7 @@ const ICON = {
 
 const NAV = [
   { href: "representatives.html", label: "Your representatives", pages: ["reps"] },
+  { href: "map.html", label: "Map", pages: ["map"] },
   { href: "officials.html", label: "Officials", pages: ["directory", "official"] },
   { href: "counties.html", label: "Counties", pages: ["counties", "county"] },
   { href: "sources.html", label: "Data sources", pages: ["sources"] },
@@ -1737,7 +1738,7 @@ function geocode(address) {
   });
 }
 
-function reps() {
+function reps({ explore = false } = {}) {
   const app = $("#app");
   if (!window.L) {
     app.innerHTML = `<section class="panel">${empty("The map could not be loaded", "Check your connection and reload the page.")}</section>`;
@@ -1745,8 +1746,14 @@ function reps() {
   }
   withData(app, [loadOfficials, loadMeta, () => loadBoundary("counties")], async (records, meta, counties) => {
     SPECIAL = new Map((meta.special_districts || []).map((d) => [d.key, d]));
-    app.innerHTML = `
-      <form class="rep-search panel" id="rep-form" role="search" autocomplete="off">
+    const countyNames = counties.features.map((f) => f.properties.name).sort((a, b) => a.localeCompare(b));
+    const countyBar = `<div class="panel map-county-bar">
+        <label for="map-county" class="strong">County</label>
+        <select id="map-county"><option value="">All of Florida</option>${countyNames.map((n) => `<option>${esc(n)}</option>`).join("")}</select>
+        <span class="muted small">Pick a county, or click anywhere on the map to see who represents that spot.</span>
+      </div>`;
+    app.innerHTML = (explore ? countyBar : "") + `
+      <form class="rep-search panel" id="rep-form" role="search" autocomplete="off"${explore ? " hidden" : ""}>
         <label for="rep-address" class="strong">Your address</label>
         <div class="rep-search-row">
           <div class="input-icon combo">${ICON.search}<input id="rep-address" type="text" maxlength="160" role="combobox"
@@ -1781,7 +1788,8 @@ function reps() {
           <p class="muted small rep-map-note">Boundaries: U.S. Census Bureau and county GIS. <a href="about.html#origin">Sources</a></p>
         </section>
         <section class="panel rep-panel" aria-live="polite" id="rep-panel"></section>
-      </div>`;
+      </div>${explore ? '<section class="panel map-county-panel" id="map-county-panel" aria-live="polite"></section>' : ""}`;
+    if (explore) app.classList.add("explore");
 
     const map = L.map("rep-map", { scrollWheelZoom: false, zoomSnap: 0.5 });
     // A plain background (land, county lines, water) keeps the districts readable; streets are optional.
@@ -2523,6 +2531,39 @@ function reps() {
       }
     });
 
+    // Map page: frame a county and list who runs it, with what's known about their votes and their districts.
+    function showCounty(name, { fit = true } = {}) {
+      const box = $("#map-county-panel");
+      $("#map-county").value = name || "";
+      setParam("county", name || null);
+      if (!name) {
+        if (fit) map.fitBounds(base.getBounds());
+        box.innerHTML = `<h2 class="group">Florida's 67 counties</h2><p class="muted">Choose a county above to see its commission, constitutional officers and school board.
+          Party colours and district lines are shown where the county publishes them; the <a href="sources.html">data sources</a> page lists what each county provides.</p>`;
+        return;
+      }
+      const feature = counties.features.find((f) => f.properties.name === name);
+      if (feature && fit) map.fitBounds(L.geoJSON(feature).getBounds(), { padding: [20, 20] });
+      const people = records.filter((r) => r.county === name && r.government_level === "county");
+      const votes = AGENDA_BODIES.filter((b) => people.some((r) => b.covers(r)));
+      const partyKnown = people.filter((r) => /Commission|Council/.test(r.office_title || "") && r.party && r.party !== "Nonpartisan").length;
+      box.innerHTML = `${leadershipPanel(records, name, meta) || `<h3 class="group">${esc(name)} County</h3>${empty("No officials listed yet", "This county isn't covered by the sources collected so far.")}`}
+        <div class="leader-block"><h4>Voting history</h4>
+          ${votes.length ? `<p>${votes.map((b) => esc(b.label)).join(", ")}: open a commissioner's profile and choose the <strong>Votes</strong> tab.</p>`
+            : '<p class="muted small">Voting records aren\'t collected for this county yet.</p>'}
+          ${partyKnown ? "" : '<p class="muted small">This county\'s directory doesn\'t list party affiliation yet.</p>'}
+          <p><a href="county.html?name=${encodeURIComponent(name)}">Everything in ${esc(name)} County</a></p></div>`;
+      startSpotlight(box);
+    }
+    if (explore) {
+      $("#map-county").addEventListener("change", (event) => showCounty(event.target.value));
+      map.on("click", (event) => {
+        // Clicking a spot also selects the county it's in.
+        const hit = counties.features.find((f) => pointInGeometry(event.latlng.lng, event.latlng.lat, f.geometry));
+        if (hit && hit.properties.name !== $("#map-county").value) showCounty(hit.properties.name, { fit: false });
+      });
+    }
+
     // Restore what was on screen: the spot, the layer, the level chip, and whether the layer's list was open.
     const saved = params();
     const lat = Number(saved.get("lat"));
@@ -2541,7 +2582,11 @@ function reps() {
       await lookup(lat, lon, view === "list" ? "Point chosen on the map" : undefined);
       if (layer && view === "list" && current) legendPanel();
     } else {
-      showLayer(layer || "commission", { select: Boolean(layer) });
+      await showLayer(layer || "commission", { select: Boolean(layer) });
+    }
+    if (explore) {
+      const wanted = countyNames.find((n) => fold(n) === fold(saved.get("county") || ""));
+      showCounty(wanted || "", { fit: !(lat && lon) });
     }
   }, "Loading the map");
 }
@@ -2676,7 +2721,7 @@ function backLink() {
   return { href: from.href, label, history: window.history.length > 1 };
 }
 
-const PAGES = { home, directory, profile, counties, county, reps, sources, about };
+const PAGES = { home, directory, profile, counties, county, reps, map: () => reps({ explore: true }), sources, about };
 const page = document.body.dataset.page;
 renderChrome(page === "profile" ? "official" : page);
 PAGES[page]?.();

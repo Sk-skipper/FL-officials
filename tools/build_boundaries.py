@@ -364,10 +364,52 @@ def write(name: str, data: dict) -> None:
     print(f"  {path.relative_to(ROOT)}: {len(data['features'])} shapes, {path.stat().st_size // 1024} KB")
 
 
+FOUND_LAYERS = ROOT / "data" / "commission_layers.json"   # written by tools/find_districts.py
+
+
+def commission_layers() -> dict[str, tuple[str, str, str | None]]:
+    """The hand-picked layers above plus the ones tools/find_districts.py found and checked."""
+    found = json.loads(FOUND_LAYERS.read_text(encoding="utf-8")) if FOUND_LAYERS.exists() else {}
+    return {**{c: (v["url"], v["district_field"], v.get("member_field")) for c, v in found.items()}, **EXTRA_COMMISSION}
+
+
+def commission_features(county: str, url: str, dist_field: str, name_field: str | None) -> list[dict]:
+    fields = ",".join(f for f in (dist_field, name_field) if f)
+    out = []
+    for row in query(url, "1=1", fields, LOCAL_OFFSET):
+        props = row["properties"]
+        member = re.sub(r",.*$", "", str(props.get(name_field) or "")).strip() if name_field else ""
+        out.append(feature(row["geometry"], county=county, district=district_number(str(props[dist_field])),
+                           **({"member": member.title() if member.isupper() else member} if member else {})))
+    return out
+
+
+def found_only() -> None:
+    """Add the layers find_districts.py found to the existing commission map, without rebuilding everything else."""
+    path = OUT / "county-commission.json"
+    layer = json.loads(path.read_text(encoding="utf-8"))
+    found = json.loads(FOUND_LAYERS.read_text(encoding="utf-8")) if FOUND_LAYERS.exists() else {}
+    keep = [f for f in layer["features"] if f["properties"]["county"] not in found]
+    for county, spec in sorted(found.items()):
+        print(f"Downloading {county} County commission districts...")
+        try:
+            keep += commission_features(county, spec["url"], spec["district_field"], spec.get("member_field"))
+        except Exception as exc:  # noqa: BLE001  one county's server being down keeps the rest
+            print(f"  skipped: {exc}")
+            keep += [f for f in layer["features"] if f["properties"]["county"] == county]
+    layer["features"] = keep
+    layer["note"] = "County Commission districts from each county's GIS (see data/commission_layers.json)."
+    write("county-commission", layer)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--counties", action="store_true", help="rewrite the county lists in data/districts.json")
+    parser.add_argument("--found-only", action="store_true", help="only add the commission maps find_districts.py found")
     args = parser.parse_args()
+    if args.found_only:
+        found_only()
+        return
 
     print("Downloading statewide boundaries from the Census Bureau...")
     layers = build_statewide()
@@ -389,15 +431,9 @@ def main() -> None:
         for row in query(url, "1=1", "DISTRICT", LOCAL_OFFSET):
             layers["school-board"]["features"].append(
                 feature(row["geometry"], county=county, district=district_number(str(row["properties"]["DISTRICT"]))))
-    for county, (url, dist_field, name_field) in EXTRA_COMMISSION.items():
+    for county, (url, dist_field, name_field) in commission_layers().items():
         print(f"Downloading {county} County commission districts...")
-        fields = ",".join(f for f in (dist_field, name_field) if f)
-        for row in query(url, "1=1", fields, LOCAL_OFFSET):
-            props = row["properties"]
-            member = re.sub(r",.*$", "", str(props.get(name_field) or "")).strip() if name_field else ""
-            layers["county-commission"]["features"].append(feature(
-                row["geometry"], county=county, district=district_number(str(props[dist_field])),
-                **({"member": member.title() if member.isupper() else member} if member else {})))
+        layers["county-commission"]["features"] += commission_features(county, url, dist_field, name_field)
     path = ROOT / "data" / "special_districts.json"
     special = json.loads(path.read_text(encoding="utf-8"))
     kept = [d for d in special["districts"] if not d["key"].startswith(("md-cdd-", "sfwmd-"))]

@@ -1,0 +1,46 @@
+name: Find district maps
+
+# Searches each county's published GIS for its County Commission districts (tools/find_districts.py), adds the
+# ones that pass its checks to the map, and redeploys. Run it from the Actions tab; "all" re-checks every county.
+on:
+  workflow_dispatch:
+    inputs:
+      all:
+        description: "Check counties that already have a map too"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: find-districts
+  cancel-in-progress: false
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Search for commission district maps
+        run: python tools/find_districts.py ${{ inputs.all && '--all' || '' }}
+      - name: Add them to the map
+        run: python tools/build_boundaries.py --found-only
+      - name: Save and redeploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/commission_layers.json site/assets/boundaries/county-commission.json
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git commit -q -m "Add county commission district maps found in county GIS"
+          for attempt in 1 2 3 4 5; do git push -q && break; sleep $((attempt * 5)); git pull --rebase -q; done
+          gh workflow run deploy.yml --ref "${GITHUB_REF_NAME}"
