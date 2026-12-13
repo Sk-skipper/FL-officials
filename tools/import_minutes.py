@@ -12,7 +12,8 @@ the meeting is written to data/agendas/<body>/<year>.json with where it came fro
 Importing the same meeting again replaces it. Exit status: 0 imported (or nothing to do), 2 something
 needs review, 3 pages are waiting for a reader that isn't built yet.
 
-    python3 tools/import_minutes.py
+    python3 tools/import_minutes.py                              # pages saved on this Mac (data/inbox/)
+    python3 tools/import_minutes.py --inbox data/saved-pages     # pages the userscript saved to GitHub
 """
 from __future__ import annotations
 
@@ -94,10 +95,14 @@ def update_summary(client: str, history: History, summary_path: Path = SUMMARY) 
     summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def main() -> int:
-    todo = pending(INBOX)
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--inbox", type=Path, help="folder of saved pages (default data/inbox/; GitHub uses data/saved-pages/)")
+    inbox = parser.parse_args(argv).inbox or INBOX
+    todo = pending(inbox)
     if not todo:
-        print("Nothing new in data/inbox/.")
+        print(f"Nothing new in {inbox}.")
         return 0
     imported, review, waiting = [], [], []
     histories: dict[str, History] = {}
@@ -124,7 +129,7 @@ def main() -> int:
     for client, history in histories.items():
         history.save()
         update_summary(client, history, SUMMARY)
-    (INBOX / "review.json").write_text(json.dumps(review, indent=1) + "\n", encoding="utf-8")
+    (inbox / "review.json").write_text(json.dumps(review, indent=1) + "\n", encoding="utf-8")
     for line in imported:
         print("imported", line)
     for r in review:

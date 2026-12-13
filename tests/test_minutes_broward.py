@@ -96,7 +96,7 @@ def test_import_moves_the_page_into_the_record(tmp_path, monkeypatch):
     (inbox / "broward-MADA-1439535.json").write_text(json.dumps(SIDECAR), encoding="utf-8")
     for name, value in (("INBOX", inbox), ("RECORD", record), ("HISTORY", history), ("SUMMARY", summary)):
         monkeypatch.setattr(import_minutes, name, value)
-    assert import_minutes.main() == 0
+    assert import_minutes.main([]) == 0
     assert (record / "broward" / "1439535.html").exists() and not list(inbox.glob("*.html"))
     saved = json.loads((history / "broward-county" / "2026.json").read_text())["meetings"][0]
     assert saved["saved_from"] == SIDECAR["url"] and len(saved["items"]) == 7

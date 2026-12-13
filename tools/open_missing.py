@@ -20,6 +20,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INBOX = ROOT / "data" / "inbox"
+SAVED = ROOT / "data" / "saved-pages"     # pages the userscript saved to GitHub
+RECORD = ROOT / "data" / "minutes"
 HISTORY = ROOT / "data" / "agendas"
 BATCH = 20
 TAG = "#fl-officials"  # tells the userscript it may close the tab once it's saved
@@ -51,8 +53,9 @@ def minutes_links(page: str, host: str, body: re.Pattern | None = None) -> list[
     return out
 
 
-def known_ids(client: str, inbox: Path = INBOX, history: Path = HISTORY) -> set[str]:
-    ids = {p.stem.split("-")[-1] for p in inbox.glob(f"{client}-MADA-*.html")}
+def known_ids(client: str, inbox: Path = INBOX, history: Path = HISTORY, extra: tuple[Path, ...] = ()) -> set[str]:
+    ids = {p.stem.split("-")[-1] for folder in (inbox, *extra) for p in folder.glob(f"{client}-MADA-*.html")}
+    ids |= {p.stem for p in (RECORD / client).glob("*.html")} if extra else set()
     for path in (history / BODY_KEYS[client]).glob("*.json"):
         try:
             for m in json.loads(path.read_text(encoding="utf-8")).get("meetings", []):
@@ -64,15 +67,16 @@ def known_ids(client: str, inbox: Path = INBOX, history: Path = HISTORY) -> set[
     return ids
 
 
-def missing(inbox: Path = INBOX, history: Path = HISTORY) -> list[tuple[str, str, str, str]]:
+def missing(inbox: Path = INBOX, history: Path = HISTORY, extra: tuple[Path, ...] = ()) -> list[tuple[str, str, str, str]]:
     """(client, meeting id, date, URL), newest calendar pages first, without duplicates."""
     out, seen = [], set()
-    pages = sorted(inbox.glob("*-calendar-*.html"), key=lambda p: p.stat().st_mtime, reverse=True)
+    pages = sorted((p for folder in (inbox, *extra) for p in folder.glob("*-calendar-*.html")),
+                   key=lambda p: p.stat().st_mtime, reverse=True)
     for page in pages:
         client = page.name.split("-calendar-")[0]
         if client not in HOSTS:
             continue
-        have = known_ids(client, inbox, history)
+        have = known_ids(client, inbox, history, extra)
         for ident, date, url in minutes_links(page.read_text(encoding="utf-8", errors="replace"), HOSTS[client], BODY[client]):
             if ident not in have and (client, ident) not in seen:
                 seen.add((client, ident))
@@ -92,8 +96,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--list", action="store_true", help="only list what's missing")
     args = parser.parse_args(argv)
-    todo = missing()
-    if not any(INBOX.glob("*-calendar-*.html")):
+    subprocess.run(["git", "-C", str(ROOT), "pull", "--ff-only", "-q"], check=False)  # pages saved to GitHub
+    todo = missing(extra=(SAVED,))
+    if not any(p for folder in (INBOX, SAVED) for p in folder.glob("*-calendar-*.html")):
         message = "Open a Legistar calendar first (pick a year and Search), then try again."
     elif not todo:
         message = "Nothing missing from the calendars you've opened."

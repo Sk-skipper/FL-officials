@@ -3,6 +3,8 @@ name: Deploy site
 on:
   push:
     branches: [main]
+    # Pages saved from the browser are read by import-minutes.yml, which redeploys when there's something new.
+    paths-ignore: ["data/saved-pages/**"]
   workflow_dispatch:
 
 permissions:

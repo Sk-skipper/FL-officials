@@ -252,14 +252,28 @@ add it to `BODIES` at the top of `tools/agendas.py` and to `AGENDA_BODIES` in `s
 ### Saving minutes from your browser (Broward, Fort Lauderdale)
 
 Legistar refuses automated requests from these two governments, so the voting record is filled from pages
-you open yourself. `python3 tools/minutes_setup.py` (macOS, once) starts a small receiver that listens only
-on your Mac, an inbox watcher, and an "Open Missing Meetings" app, and opens the Tampermonkey userscript's install
-page in Edge (it updates itself from GitHub; your token stays in Tampermonkey). When you open a meeting's **Accessible Action Agenda**, the userscript sends that page to the receiver,
-which files it in `data/inbox/` with a sidecar recording its address and when it was saved. The watcher runs
-`tools/import_minutes.py`; meetings that read cleanly are committed and pushed, anything else waits in
-`data/inbox/review.json` and you get a notification. Nothing fetches pages on its own: the opener only opens up
-to 20 missing meetings as tabs when you click it, from a calendar page you opened, and the userscript
-closes each of those tabs once it's saved.
+you open yourself. A Tampermonkey userscript (`tools/minutes.user.js`, installed from GitHub so it updates
+itself) saves each **Accessible Action Agenda**, accessible agenda and calendar you open straight into this
+repo, in `data/saved-pages/`, with a sidecar recording its address and when it was saved. The
+*Import saved minutes* workflow then reads the minutes into the voting history, keeps each page as the record
+in `data/minutes/`, and redeploys. Meetings that don't read cleanly stay in `data/saved-pages/` and are listed
+in `data/saved-pages/review.json`; nothing from them is published.
+
+Set up once:
+
+1. Install [Tampermonkey](https://www.tampermonkey.net/) in your browser, then open
+   `https://raw.githubusercontent.com/Sk-skipper/FL-officials/main/tools/minutes.user.js` and click **Install**.
+2. Make a token: GitHub > Settings > Developer settings > Personal access tokens > **Fine-grained tokens** >
+   Generate new token. Repository access: **Only select repositories** > `FL-officials`. Permissions:
+   **Contents: Read and write** (nothing else). Pick an expiry date.
+3. Open any Broward minutes page. Paste the token when asked (or Tampermonkey menu > *Set GitHub token*).
+   It stays in Tampermonkey in that browser and is only sent to api.github.com.
+
+To fill the history, open the Legistar calendar, choose **All Years** and search, then click
+**FL-officials: open missing minutes** at the bottom left. It opens up to 20 meetings that aren't saved yet as
+tabs; each saves itself and closes. Click again for the next 20 (and go to page 2 of the list for older ones).
+Nothing fetches pages on its own. The older Mac setup (`tools/minutes_setup.py`, a receiver on
+127.0.0.1 and an inbox watcher) still works if you'd rather keep pages off GitHub until they're read.
 
 ## Hosting on Netlify instead
 
