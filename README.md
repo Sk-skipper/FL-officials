@@ -249,6 +249,18 @@ and a CSV download.
 and `python -m collector.publish` copies it into the site. To add another commission that uses Legistar,
 add it to `BODIES` at the top of `tools/agendas.py` and to `AGENDA_BODIES` in `site/assets/app.js`.
 
+### Saving minutes from your browser (Broward, Fort Lauderdale)
+
+Legistar refuses automated requests from these two governments, so the voting record is filled from pages
+you open yourself. `python3 tools/minutes_setup.py` (macOS, once) starts a small receiver that listens only
+on your Mac, an inbox watcher, and an "Open Missing Meetings" app, and prints a Tampermonkey userscript for
+Edge. When you open a meeting's **Accessible Action Agenda**, the userscript sends that page to the receiver,
+which files it in `data/inbox/` with a sidecar recording its address and when it was saved. The watcher runs
+`tools/import_minutes.py`; meetings that read cleanly are committed and pushed, anything else waits in
+`data/inbox/review.json` and you get a notification. Nothing fetches pages on its own: the opener only opens up
+to 20 missing meetings as tabs when you click it, from a calendar page you opened, and the userscript
+closes each of those tabs once it's saved.
+
 ## Hosting on Netlify instead
 
 Connect the repository in Netlify (*Add new site > Import an existing project*). The included
