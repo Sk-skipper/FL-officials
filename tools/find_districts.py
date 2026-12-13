@@ -14,7 +14,7 @@ says what was found and what wasn't. Run it on GitHub (Actions > Find district m
 reachable from everywhere.
 
     python3 tools/find_districts.py              # counties without a map
-    python3 tools/find_districts.py --all        # check every county again
+    python3 tools/find_districts.py --all        # check every county again (also ones searched before)
 """
 from __future__ import annotations
 
@@ -33,8 +33,9 @@ COUNTIES = ROOT / "site" / "assets" / "boundaries" / "fl-counties.json"
 OUT = ROOT / "data" / "commission_layers.json"
 SEARCH = "https://www.arcgis.com/sharing/rest/search"
 HEADERS = {"User-Agent": "FloridaOfficialsDirectoryBot/1.0 (FL-officials; public GIS district maps)"}
-QUERIES = ['"commission districts"', '"commissioner districts"', '"commission district"', 'BOCC districts',
-           '"county commission"', 'commissioners']
+QUERIES = ['"commission districts"', '"commissioner districts"', 'BOCC']
+MAX_ITEMS = 15            # candidate services checked per county
+SEARCHED = ROOT / "data" / "commission_search.json"   # counties searched with nothing found, and when
 NAME_OK = re.compile(r"commission|commissioner|bocc|board of county", re.I)
 NAME_BAD = re.compile(r"school|precinct|city|municipal|town|village|voting|polling|fire|water|soil|hospital|zoning|future|proposed|draft|old|19\d\d|200\d|201[0-9]", re.I)
 DONE_ELSEWHERE = {"Broward", "Miami-Dade"}  # built from their own county GIS in build_boundaries.py
@@ -73,18 +74,18 @@ def centre(geometry: dict) -> tuple[float, float]:
 
 # ---- ArcGIS --------------------------------------------------------------------------------------------------
 def get(url: str, **params) -> dict:
-    for attempt in range(3):
+    for attempt in range(2):
         try:
-            r = requests.get(url, params={"f": "json", **params}, headers=HEADERS, timeout=60)
+            r = requests.get(url, params={"f": "json", **params}, headers=HEADERS, timeout=20)
             r.raise_for_status()
             data = r.json()
             if "error" in data:
                 raise RuntimeError(data["error"].get("message", "error"))
             return data
         except (requests.RequestException, ValueError, RuntimeError):
-            if attempt == 2:
+            if attempt == 1:
                 raise
-            time.sleep(2 * (attempt + 1))
+            time.sleep(2)
     return {}
 
 
@@ -98,11 +99,11 @@ def candidates(county: str, box: tuple[float, float, float, float]) -> list[dict
             print(f"  search failed ({q}): {exc}")
             continue
         for item in data.get("results", []):
-            if item.get("url") and item["id"] not in seen:
+            if item.get("url") and item["id"] not in seen and "tiles.arcgis.com" not in item["url"]:
                 seen.add(item["id"])
                 items.append(item)
     named = lambda i: (county.lower().replace(".", "") in (i.get("title", "") + " " + i.get("owner", "")).lower().replace(".", ""))
-    return sorted(items, key=lambda i: (not named(i), -(i.get("modified") or 0)))
+    return sorted(items, key=lambda i: (not named(i), -(i.get("modified") or 0)))[:MAX_ITEMS]
 
 
 def layers_of(item: dict) -> list[tuple[str, str]]:
@@ -152,7 +153,7 @@ def check(layer_url: str, county_geom: dict) -> dict | None:
     if not 3 <= count <= 13:
         return None
     r = requests.get(f"{layer_url}/query", params={"where": "1=1", "outFields": "*", "outSR": 4326, "f": "geojson",
-                     "maxAllowableOffset": 0.0005, "geometryPrecision": 5}, headers=HEADERS, timeout=120)
+                     "maxAllowableOffset": 0.0005, "geometryPrecision": 5}, headers=HEADERS, timeout=45)
     r.raise_for_status()
     features = [f for f in r.json().get("features", []) if f.get("geometry")]
     if len(features) != count:
@@ -196,19 +197,26 @@ def main(argv: list[str] | None = None) -> int:
     import build_boundaries
     have = set(build_boundaries.EXTRA_COMMISSION) | DONE_ELSEWHERE
     found = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
+    searched = json.loads(SEARCHED.read_text(encoding="utf-8")) if SEARCHED.exists() else {}
     counties = {f["properties"]["name"]: f["geometry"] for f in json.loads(COUNTIES.read_text(encoding="utf-8"))["features"]}
     todo = [c for c in sorted(counties) if (args.county and c in args.county) or
-            (not args.county and (args.all or (c not in have and c not in found)))]
+            (not args.county and (args.all or (c not in have and c not in found and c not in searched)))]
     report = []
     for county in todo:
-        print(f"{county} County...")
+        print(f"{county} County...", flush=True)
         result = find(county, counties[county])
         if result:
             found[county] = {**result, "checked": time.strftime("%Y-%m-%d")}
+            searched.pop(county, None)
+            print(f"  found: {result['title']} ({result['districts']} districts, field {result['district_field']})", flush=True)
             report.append(f"| {county} | {result['districts']} | [{result['title']}]({result['item']}) | `{result['district_field']}` |")
         else:
+            searched[county] = time.strftime("%Y-%m-%d")
+            print("  not found", flush=True)
             report.append(f"| {county} | – | not found | |")
+        # saved after every county, so a run that's stopped part-way keeps what it found
         OUT.write_text(json.dumps(dict(sorted(found.items())), indent=1) + "\n", encoding="utf-8")
+        SEARCHED.write_text(json.dumps(dict(sorted(searched.items())), indent=1) + "\n", encoding="utf-8")
     lines = ["## Commission district maps", "",
              f"{sum(1 for c in counties if c in found or c in have)} of {len(counties)} counties have a map.", "",
              "| County | Districts | Layer | District field |", "|---|---:|---|---|", *report]

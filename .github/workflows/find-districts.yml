@@ -29,8 +29,9 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt shapely
+      # Stops itself after 40 minutes and keeps what it found; run it again to continue with the rest.
       - name: Search for commission district maps
-        run: python tools/find_districts.py ${{ inputs.all && '--all' || '' }}
+        run: timeout 40m python tools/find_districts.py ${{ inputs.all && '--all' || '' }} || echo "Stopped for time; run again to continue."
       - name: Add them to the map
         run: python tools/build_boundaries.py --found-only
       - name: Save and redeploy
@@ -39,7 +40,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/commission_layers.json site/assets/boundaries/county-commission.json
+          git add data/commission_layers.json data/commission_search.json site/assets/boundaries/county-commission.json
           if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
           git commit -q -m "Add county commission district maps found in county GIS"
           for attempt in 1 2 3 4 5; do git push -q && break; sleep $((attempt * 5)); git pull --rebase -q; done
