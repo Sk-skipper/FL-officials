@@ -28,12 +28,21 @@ HOSTS = {"broward": "broward.legistar.com", "fortlauderdale": "fortlauderdale.le
 BODY_KEYS = {"broward": "broward-county", "fortlauderdale": "fort-lauderdale"}
 MINUTES_LINK = re.compile(r'href="(View\.ashx\?M=MADA&(?:amp;)?ID=(\d+)[^"]*)"', re.I)
 ROW_DATE = re.compile(r'<td class="rgSorted">\s*(\d{1,2}/\d{1,2}/\d{4})\s*</td>')
+# Only the commission's own meetings: Fort Lauderdale's calendar also lists boards (pension, CRA...).
+BODY = {"broward": re.compile(r"^County Commission$", re.I), "fortlauderdale": re.compile(r"^City Commission\b", re.I)}
 
 
-def minutes_links(page: str, host: str) -> list[tuple[str, str, str]]:
+def row_body(row: str) -> str:
+    first = row.split(">", 1)[-1].split("</td>", 1)[0]
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", first))).strip()
+
+
+def minutes_links(page: str, host: str, body: re.Pattern | None = None) -> list[tuple[str, str, str]]:
     """(meeting id, date as M/D/YYYY or '', absolute URL) for every action agenda linked from a calendar page."""
     out, seen = [], set()
     for row in re.split(r"<tr class=\"rg(?:Alt)?Row\"", page)[1:]:
+        if body and not body.search(row_body(row)):
+            continue
         date = (ROW_DATE.search(row) or [None, ""])[1]
         for href, ident in MINUTES_LINK.findall(row):
             if ident not in seen:
@@ -64,7 +73,7 @@ def missing(inbox: Path = INBOX, history: Path = HISTORY) -> list[tuple[str, str
         if client not in HOSTS:
             continue
         have = known_ids(client, inbox, history)
-        for ident, date, url in minutes_links(page.read_text(encoding="utf-8", errors="replace"), HOSTS[client]):
+        for ident, date, url in minutes_links(page.read_text(encoding="utf-8", errors="replace"), HOSTS[client], BODY[client]):
             if ident not in have and (client, ident) not in seen:
                 seen.add((client, ident))
                 out.append((client, ident, date, url))

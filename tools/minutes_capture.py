@@ -41,7 +41,7 @@ class Rejected(ValueError):
     pass
 
 
-def page_name(url: str, year_label: str = "") -> str:
+def page_name(url: str, year_label: str = "", page: str = "") -> str:
     """The file stem for a page, or Rejected if it isn't a page we keep."""
     parts = urlsplit(url)
     if parts.scheme != "https" or parts.hostname not in CLIENTS:
@@ -50,7 +50,8 @@ def page_name(url: str, year_label: str = "") -> str:
     path = parts.path.lower()
     if path.endswith("/calendar.aspx"):
         label = re.sub(r"[^a-z0-9]+", "-", (year_label or "current").lower()).strip("-") or "current"
-        return f"{client}-calendar-{label}"
+        part = f"-p{page}" if str(page).isdigit() and int(page) > 1 else ""  # "All Years" spans several pages
+        return f"{client}-calendar-{label}{part}"
     if path.endswith("/view.ashx"):
         query = {k.lower(): v[0] for k, v in parse_qs(parts.query).items()}
         kind, ident = (query.get("m") or "").upper(), query.get("id") or ""
@@ -66,7 +67,7 @@ def save_page(payload: dict, inbox: Path = INBOX, now: datetime | None = None) -
         raise Rejected("the page is empty")
     if BLOCKED.search(html[:4000]):
         raise Rejected("that was a block page, not the meeting")
-    stem = page_name(url, str(payload.get("year") or ""))
+    stem = page_name(url, str(payload.get("year") or ""), str(payload.get("page") or ""))
     inbox.mkdir(parents=True, exist_ok=True)
     saved = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
     (inbox / f"{stem}.html").write_text(html, encoding="utf-8")

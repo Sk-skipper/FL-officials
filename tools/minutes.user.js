@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FL-officials: save Legistar minutes I open
 // @namespace    https://github.com/Sk-skipper/FL-officials
-// @version      1.1
+// @version      1.2
 // @description  When you open a Broward or Fort Lauderdale accessible agenda, action agenda or calendar, send that page to FL-officials on this Mac. It never opens or fetches anything itself.
 // @match        https://broward.legistar.com/View.ashx*
 // @match        https://broward.legistar.com/Calendar.aspx*
@@ -37,11 +37,13 @@
 
   function send() {
     const year = isCalendar ? (document.getElementById("ctl00_ContentPlaceHolder1_lstYears_Input") || {}).value || "" : "";
+    // Long lists come in pages of 100: keep each page as its own file.
+    const page = isCalendar ? ((document.querySelector(".rgCurrentPage") || {}).textContent || "").trim() : "";
     GM_xmlhttpRequest({
       method: "POST",
       url: ENDPOINT,
       headers: { "Content-Type": "application/json" },
-      data: JSON.stringify({ token: TOKEN, url: location.href, title: document.title, year, html: document.documentElement.outerHTML }),
+      data: JSON.stringify({ token: TOKEN, url: location.href, title: document.title, year, page, html: document.documentElement.outerHTML }),
       timeout: 15000,
       onload: (r) => {
         let body = {};

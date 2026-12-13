@@ -89,3 +89,18 @@ def test_importer_refuses_partial_or_empty_meetings():
     with pytest.raises(import_minutes.Unreadable, match="outcome lines"):
         import_minutes.check_meeting({"_outcome_lines": 3, "items": [{"result": "Pass"}, {"result": "Pass"}]})
     import_minutes.check_meeting({"_outcome_lines": 1, "items": [{"result": "Pass"}]})
+
+
+def test_real_fort_lauderdale_calendar_only_opens_commission_meetings():
+    page = (FIXTURES / "fortlauderdale-calendar-sample.html").read_text()
+    host = "fortlauderdale.legistar.com"
+    assert len(open_missing.minutes_links(page, host)) == 3  # includes a board's minutes
+    commission = open_missing.minutes_links(page, host, open_missing.BODY["fortlauderdale"])
+    assert [(i, d) for i, d, _ in commission] == [("1339160", "12/2/2026"), ("1339158", "11/17/2026")]
+
+
+def test_calendar_pages_are_kept_separately():
+    url = "https://broward.legistar.com/Calendar.aspx"
+    assert mc.page_name(url, "All Years") == "broward-calendar-all-years"
+    assert mc.page_name(url, "All Years", "1") == "broward-calendar-all-years"
+    assert mc.page_name(url, "All Years", "2") == "broward-calendar-all-years-p2"
