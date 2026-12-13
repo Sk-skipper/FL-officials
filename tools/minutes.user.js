@@ -1,22 +1,35 @@
 // ==UserScript==
 // @name         FL-officials: save Legistar minutes I open
 // @namespace    https://github.com/Sk-skipper/FL-officials
-// @version      1.2
+// @version      1.3
 // @description  When you open a Broward or Fort Lauderdale accessible agenda, action agenda or calendar, send that page to FL-officials on this Mac. It never opens or fetches anything itself.
 // @match        https://broward.legistar.com/View.ashx*
 // @match        https://broward.legistar.com/Calendar.aspx*
 // @match        https://fortlauderdale.legistar.com/View.ashx*
 // @match        https://fortlauderdale.legistar.com/Calendar.aspx*
 // @grant        GM_xmlhttpRequest
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_registerMenuCommand
 // @grant        window.close
 // @connect      127.0.0.1
 // @run-at       document-idle
+// @updateURL    https://raw.githubusercontent.com/Sk-skipper/FL-officials/main/tools/minutes.user.js
+// @downloadURL  https://raw.githubusercontent.com/Sk-skipper/FL-officials/main/tools/minutes.user.js
 // ==/UserScript==
 
 (function () {
   "use strict";
-  const TOKEN = "__TOKEN__";
-  const ENDPOINT = "http://127.0.0.1:__PORT__/save";
+  // Installed from GitHub so it updates itself; your secret token is kept in Tampermonkey on this Mac only.
+  const ENDPOINT = "http://127.0.0.1:8737/save";
+  let asked = false;
+  function askToken() {
+    asked = true;
+    const value = (prompt("Paste your FL-officials token.\nIn Terminal run:  cat ~/.fl-officials/minutes-token") || "").trim();
+    if (value) GM_setValue("token", value);
+    return value;
+  }
+  GM_registerMenuCommand("Set FL-officials token", askToken);
   const KEEP = ["MADA", "AADA"]; // accessible action agenda (minutes), accessible agenda
 
   const isCalendar = /\/calendar\.aspx$/i.test(location.pathname);
@@ -36,6 +49,8 @@
   }
 
   function send() {
+    const TOKEN = GM_getValue("token", "") || (asked ? "" : askToken());
+    if (!TOKEN) { toast("FL-officials: no token set (Tampermonkey menu > Set FL-officials token)", false); return; }
     const year = isCalendar ? (document.getElementById("ctl00_ContentPlaceHolder1_lstYears_Input") || {}).value || "" : "";
     // Long lists come in pages of 100: keep each page as its own file.
     const page = isCalendar ? ((document.querySelector(".rgCurrentPage") || {}).textContent || "").trim() : "";
@@ -53,6 +68,7 @@
           // Tabs opened by "Open Missing Meetings" carry #fl-officials: close them once saved.
           if (location.hash === "#fl-officials") setTimeout(() => window.close(), 1200);
         }
+        else if (r.status === 403) { GM_setValue("token", ""); toast("FL-officials: wrong token. Reload the page to enter it again.", false); }
         else toast("FL-officials didn't save this page: " + (body.error || r.status), false);
       },
       onerror: () => toast("FL-officials isn't running on this Mac (run tools/minutes_setup.py)", false),

@@ -4,10 +4,11 @@ It:
   1. creates data/inbox/ and a secret token (kept in ~/.fl-officials/, outside the repository);
   2. starts the receiver (127.0.0.1 only) and the inbox watcher, and has them start again at login;
   3. puts an "Open Missing Meetings" app in ~/Applications for your Dock;
-  4. prints the userscript, token filled in, to paste into Tampermonkey in Edge.
+  4. copies your token to the clipboard and opens the userscript's install page (it updates itself
+     from GitHub; Tampermonkey asks for the token once).
 
 Run it again any time: it replaces what it set up and keeps the token. To remove everything:
-python3 tools/minutes_setup.py --remove
+python3 tools/minutes_setup.py --remove        New token: python3 tools/minutes_setup.py --new-token
 """
 from __future__ import annotations
 
@@ -27,6 +28,7 @@ from minutes_capture import CONFIG_DIR, INBOX, PORT, TOKEN_FILE  # noqa: E402
 AGENTS = Path.home() / "Library" / "LaunchAgents"
 LOGS = Path.home() / "Library" / "Logs"
 APP = Path.home() / "Applications" / "Open Missing Meetings.app"
+INSTALL_URL = "https://raw.githubusercontent.com/Sk-skipper/FL-officials/main/tools/minutes.user.js"
 JOBS = {"com.fl-officials.minutes-capture": "minutes_capture.py", "com.fl-officials.minutes-watcher": "minutes_watcher.py"}
 
 
@@ -92,6 +94,8 @@ def main() -> int:
         remove()
         return 0
     CONFIG_DIR.mkdir(mode=0o700, exist_ok=True)
+    if "--new-token" in sys.argv and TOKEN_FILE.exists():
+        TOKEN_FILE.unlink()
     if not TOKEN_FILE.exists():
         TOKEN_FILE.write_text(secrets.token_urlsafe(24) + "\n", encoding="utf-8")
         TOKEN_FILE.chmod(0o600)
@@ -100,27 +104,21 @@ def main() -> int:
     install_jobs()
     app_ok = install_app()
     up = receiver_up()
-    script = (ROOT / "tools" / "minutes.user.js").read_text(encoding="utf-8").replace("__TOKEN__", token).replace("__PORT__", str(PORT))
-    (CONFIG_DIR / "minutes.user.js").write_text(script, encoding="utf-8")
-
+    subprocess.run(["pbcopy"], input=token.encode(), check=False)
+    if up:
+        subprocess.run(["open", "-a", "Microsoft Edge", INSTALL_URL], check=False)
     print("\n".join([
         "",
         f"Receiver: {'running on 127.0.0.1:%d' % PORT if up else 'NOT answering - see ~/Library/Logs/com.fl-officials.minutes-capture.log'}",
-        "Watcher:  running (log: ~/Library/Logs/com.fl-officials.minutes-watcher.log)",
+        f"Watcher:  {'started' if up else 'check ~/Library/Logs/com.fl-officials.minutes-watcher.log'}",
         f"Dock app: {APP if app_ok else 'could not be created (osacompile failed)'}" + ("  <- drag it to your Dock" if app_ok else ""),
         "",
-        "Last step: add the userscript to Tampermonkey in Edge.",
-        "  1. Click the Tampermonkey icon > Create a new script.",
-        "  2. Select everything in the editor, delete it, and paste the script below.",
-        "  3. Press Cmd+S.",
-        f"(It's also saved at {CONFIG_DIR / 'minutes.user.js'}; copy it with:",
-        f"  pbcopy < {CONFIG_DIR / 'minutes.user.js'} )",
+        "Userscript: Edge is opening the install page. Click Install (or Update) in Tampermonkey.",
+        f"  If it didn't open: {INSTALL_URL}",
+        "  It updates itself from GitHub from now on.",
         "",
-        "Then open any Broward meeting's Accessible Action Agenda in Edge: a green 'Saved to FL-officials'",
-        "appears and two files land in data/inbox/.",
-        "",
-        "-" * 72,
-        script,
+        "Your token is on the clipboard. The first time you open a Legistar page, Tampermonkey asks for it:",
+        "paste it (Cmd+V) and press OK. To see it again:  cat ~/.fl-officials/minutes-token",
     ]))
     return 0 if up else 1
 

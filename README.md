@@ -253,8 +253,8 @@ add it to `BODIES` at the top of `tools/agendas.py` and to `AGENDA_BODIES` in `s
 
 Legistar refuses automated requests from these two governments, so the voting record is filled from pages
 you open yourself. `python3 tools/minutes_setup.py` (macOS, once) starts a small receiver that listens only
-on your Mac, an inbox watcher, and an "Open Missing Meetings" app, and prints a Tampermonkey userscript for
-Edge. When you open a meeting's **Accessible Action Agenda**, the userscript sends that page to the receiver,
+on your Mac, an inbox watcher, and an "Open Missing Meetings" app, and opens the Tampermonkey userscript's install
+page in Edge (it updates itself from GitHub; your token stays in Tampermonkey). When you open a meeting's **Accessible Action Agenda**, the userscript sends that page to the receiver,
 which files it in `data/inbox/` with a sidecar recording its address and when it was saved. The watcher runs
 `tools/import_minutes.py`; meetings that read cleanly are committed and pushed, anything else waits in
 `data/inbox/review.json` and you get a notification. Nothing fetches pages on its own: the opener only opens up
