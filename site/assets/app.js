@@ -88,6 +88,9 @@ const ICON = {
   external:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
+  target: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
+  expand: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  collapse: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
   pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
   download:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>',
@@ -1763,7 +1766,8 @@ function reps({ explore = false } = {}) {
           <button class="button outline" type="button" id="rep-locate">${ICON.pin}Use my location</button>
         </div>
         <p class="muted small">Nothing you type is stored. <a href="about.html#origin">How addresses are looked up</a></p>
-      </form>${explore ? countyBar : ""}
+      </form>
+      <div class="map-stage" id="map-stage">${explore ? countyBar : ""}
       <div class="rep-layout">
         <section class="panel flush rep-map-card" aria-label="Map of districts">
           <div class="map-toolbar">
@@ -1788,7 +1792,8 @@ function reps({ explore = false } = {}) {
           <p class="muted small rep-map-note">Boundaries: U.S. Census Bureau and county GIS. <a href="about.html#origin">Sources</a></p>
         </section>
         <section class="panel rep-panel" aria-live="polite" id="rep-panel"></section>
-      </div>${explore ? '<section class="panel map-county-panel" id="map-county-panel" aria-live="polite"></section>' : ""}`;
+      </div>${explore ? '<section class="panel map-county-panel" id="map-county-panel" aria-live="polite"></section>' : ""}
+      </div>`;
     if (explore) app.classList.add("explore");
 
     const map = L.map("rep-map", { scrollWheelZoom: false, zoomSnap: 0.5 });
@@ -1808,6 +1813,47 @@ function reps({ explore = false } = {}) {
       $("[data-streets]", app).checked = on;
     }
     map.fitBounds(BROWARD_VIEW);
+
+    // Two buttons under the zoom: bring all of Florida back into view, and expand the map to fill the screen with
+    // the county picker, layer menu and "Who represents where" kept around it.
+    const stage = $("#map-stage", app);
+    const fitFlorida = () => map.fitBounds(base.getBounds(), { padding: [10, 10] });
+    function setExpanded(on) {
+      stage.classList.toggle("expanded", on);
+      document.body.classList.toggle("map-expanded", on);
+      const button = $(".map-expand", app);
+      if (button) {
+        button.innerHTML = on ? ICON.collapse : ICON.expand;
+        button.title = on ? "Exit full screen (Esc)" : "Expand the map";
+        button.setAttribute("aria-label", button.title);
+        button.setAttribute("aria-pressed", String(on));
+      }
+      if (on && stage.requestFullscreen && !document.fullscreenElement) stage.requestFullscreen().catch(() => {});
+      if (!on && document.fullscreenElement === stage) document.exitFullscreen().catch(() => {});
+      setTimeout(() => map.invalidateSize(), 60);
+    }
+    document.addEventListener("fullscreenchange", () => {
+      if (!document.fullscreenElement && stage.classList.contains("expanded")) setExpanded(false);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && stage.classList.contains("expanded")) setExpanded(false);
+    });
+    const ViewButtons = L.Control.extend({
+      options: { position: "topleft" },
+      onAdd() {
+        const box = L.DomUtil.create("div", "leaflet-bar map-view-buttons");
+        box.innerHTML = `<a href="#" role="button" class="map-florida" title="Focus on Florida" aria-label="Focus on Florida">${ICON.target}</a>
+          <a href="#" role="button" class="map-expand" title="Expand the map" aria-label="Expand the map" aria-pressed="false">${ICON.expand}</a>`;
+        L.DomEvent.disableClickPropagation(box);
+        L.DomEvent.on(box.querySelector(".map-florida"), "click", (event) => { L.DomEvent.preventDefault(event); fitFlorida(); });
+        L.DomEvent.on(box.querySelector(".map-expand"), "click", (event) => {
+          L.DomEvent.preventDefault(event);
+          setExpanded(!stage.classList.contains("expanded"));
+        });
+        return box;
+      },
+    });
+    new ViewButtons().addTo(map);
     // Once a spot is chosen, zooming (buttons, wheel, double-click, pinch) keeps that spot in the centre.
     const plainZoom = { in: map.zoomIn, out: map.zoomOut };
     map.zoomIn = function (delta = 1, options) {
@@ -2574,7 +2620,7 @@ function reps({ explore = false } = {}) {
       window.history.replaceState(null, "", window.location.pathname);
       await showLayer("commission");
       if (explore) showCounty("", { fit: true });
-      else map.fitBounds(base.getBounds());
+      else fitFlorida();
     }
     $("[data-reset]", app).addEventListener("click", resetMap);
 
