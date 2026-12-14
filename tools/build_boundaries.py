@@ -379,7 +379,8 @@ def commission_features(county: str, url: str, dist_field: str, name_field: str 
     for row in query(url, "1=1", fields, LOCAL_OFFSET):
         props = row["properties"]
         member = re.sub(r",.*$", "", str(props.get(name_field) or "")).strip() if name_field else ""
-        out.append(feature(row["geometry"], county=county, district=district_number(str(props[dist_field])),
+        seat = re.search(r"\d+", str(props[dist_field]))   # "3", "District 3", "CC-03" -> "3"
+        out.append(feature(row["geometry"], county=county, district=str(int(seat.group(0))) if seat else district_number(str(props[dist_field])),
                            **({"member": member.title() if member.isupper() else member} if member else {})))
     return out
 

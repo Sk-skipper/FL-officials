@@ -104,8 +104,7 @@ const ICON = {
 };
 
 const NAV = [
-  { href: "representatives.html", label: "Your representatives", pages: ["reps"] },
-  { href: "map.html", label: "Map", pages: ["map"] },
+  { href: "representatives.html", label: "Map", pages: ["reps", "map"] },
   { href: "officials.html", label: "Officials", pages: ["directory", "official"] },
   { href: "counties.html", label: "Counties", pages: ["counties", "county"] },
   { href: "sources.html", label: "Data sources", pages: ["sources"] },
@@ -1750,10 +1749,10 @@ function reps({ explore = false } = {}) {
     const countyBar = `<div class="panel map-county-bar">
         <label for="map-county" class="strong">County</label>
         <select id="map-county"><option value="">All of Florida</option>${countyNames.map((n) => `<option>${esc(n)}</option>`).join("")}</select>
-        <span class="muted small">Pick a county, or click anywhere on the map to see who represents that spot.</span>
+        <span class="muted small">Pick a county to zoom in, or click anywhere on the map to see who represents that spot.</span>
       </div>`;
-    app.innerHTML = (explore ? countyBar : "") + `
-      <form class="rep-search panel" id="rep-form" role="search" autocomplete="off"${explore ? " hidden" : ""}>
+    app.innerHTML = `
+      <form class="rep-search panel" id="rep-form" role="search" autocomplete="off">
         <label for="rep-address" class="strong">Your address</label>
         <div class="rep-search-row">
           <div class="input-icon combo">${ICON.search}<input id="rep-address" type="text" maxlength="160" role="combobox"
@@ -1764,7 +1763,7 @@ function reps({ explore = false } = {}) {
           <button class="button outline" type="button" id="rep-locate">${ICON.pin}Use my location</button>
         </div>
         <p class="muted small">Nothing you type is stored. <a href="about.html#origin">How addresses are looked up</a></p>
-      </form>
+      </form>${explore ? countyBar : ""}
       <div class="rep-layout">
         <section class="panel flush rep-map-card" aria-label="Map of districts">
           <div class="map-toolbar">
@@ -1783,6 +1782,7 @@ function reps({ explore = false } = {}) {
               </fieldset>
             </details>
             <label class="switch"><input type="checkbox" role="switch" data-streets><span class="switch-track" aria-hidden="true"></span><span>Street map</span></label>
+            <button type="button" class="button outline small map-reset" data-reset title="Back to all of Florida">Reset map</button>
           </div>
           <div id="rep-map" class="rep-map"></div>
           <p class="muted small rep-map-note">Boundaries: U.S. Census Bureau and county GIS. <a href="about.html#origin">Sources</a></p>
@@ -2564,6 +2564,20 @@ function reps({ explore = false } = {}) {
       });
     }
 
+    async function resetMap() {
+      if (pin) { pin.remove(); pin = null; }
+      lastLookup = null;
+      restoreLevel = null;
+      map.closePopup();
+      closeBoard();
+      $("#rep-address").value = "";
+      window.history.replaceState(null, "", window.location.pathname);
+      await showLayer("commission");
+      if (explore) showCounty("", { fit: true });
+      else map.fitBounds(base.getBounds());
+    }
+    $("[data-reset]", app).addEventListener("click", resetMap);
+
     // Restore what was on screen: the spot, the layer, the level chip, and whether the layer's list was open.
     const saved = params();
     const lat = Number(saved.get("lat"));
@@ -2721,7 +2735,7 @@ function backLink() {
   return { href: from.href, label, history: window.history.length > 1 };
 }
 
-const PAGES = { home, directory, profile, counties, county, reps, map: () => reps({ explore: true }), sources, about };
+const PAGES = { home, directory, profile, counties, county, reps: () => reps({ explore: true }), map: () => reps({ explore: true }), sources, about };
 const page = document.body.dataset.page;
 renderChrome(page === "profile" ? "official" : page);
 PAGES[page]?.();
